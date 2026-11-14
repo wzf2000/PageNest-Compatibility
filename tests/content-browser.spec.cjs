@@ -17,11 +17,14 @@ for (const width of [390, 1440]) {
       await expect(page.getByRole('searchbox')).toBeFocused();
       await expect(introduction).toBeVisible();
       await expect(page.locator('#hidden-introduction')).toBeHidden();
-      await page.getByRole('combobox').selectOption('2');
+      if (width < 768) await page.getByRole('combobox').selectOption('2');
+      else await page.locator('[data-category-value="2"]').click();
       await expect(introduction).toBeHidden();
-      await page.getByRole('combobox').selectOption('0');
+      if (width < 768) await page.getByRole('combobox').selectOption('0');
+      else await page.locator('[data-category-value="0"]').click();
       await expect(introduction).toBeVisible();
-      await page.getByRole('combobox').selectOption('2');
+      if (width < 768) await page.getByRole('combobox').selectOption('2');
+      else await page.locator('[data-category-value="2"]').click();
       await expect(page.locator('.pagenest-resource-card:visible')).toHaveCount(1);
       await page.goto('/resources.html#results');
       await expect(page.locator('#results')).toBeVisible();
@@ -30,8 +33,12 @@ for (const width of [390, 1440]) {
         'aria-expanded',
         'true',
       );
+      await page.screenshot({ path: '../evidence/fixture-directory-' + width + '.png' });
       await page.getByRole('searchbox').fill('no matching input');
       await expect(page.locator('.pagenest-resource-empty')).toBeVisible();
+      await page.getByRole('searchbox').press('Escape');
+      await expect(page.getByRole('searchbox')).toHaveValue('');
+      await expect(page.locator('.pagenest-resource-empty')).toBeHidden();
       expect(
         await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1),
       ).toBe(true);

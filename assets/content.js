@@ -302,7 +302,34 @@
       toggle.setAttribute('aria-controls', listIds.join(' '));
       ui.append(toggle);
     }
-    items[0].heading.before(ui, empty);
+    // Keep original nodes/anchors and document order; configuration owns taxonomy/order.
+    const directory = make('div', 'pagenest-resource-directory');
+    const results = make('div', 'pagenest-resource-results');
+    const categories = make('div', 'pagenest-resource-categories');
+    categories.setAttribute('role', 'group');
+    categories.setAttribute('aria-label', label(options, 'category', 'Resource category'));
+    const categoryButtons = [];
+    for (const option of select.options) {
+      const button = make('button', '', option.textContent);
+      button.type = 'button';
+      button.dataset.categoryValue = option.value;
+      button.addEventListener('click', () => {
+        select.value = option.value;
+        filter();
+      });
+      categories.append(button);
+      categoryButtons.push(button);
+    }
+    const first = items[0].heading;
+    for (let node = first; node;) {
+      const next = node.nextSibling;
+      results.append(node);
+      node = next;
+    }
+    results.prepend(empty);
+    directory.append(categories, results);
+    root.append(ui, directory);
+    root.classList.add('pagenest-resource-directory-ready');
     let expanded = false;
     function filter() {
       let total = 0;
@@ -330,6 +357,8 @@
           introduction.node.hidden = introduction.hidden || shown === 0;
         visible += shown;
       }
+      for (const button of categoryButtons)
+        button.setAttribute('aria-pressed', String(button.dataset.categoryValue === select.value));
       const automatic = words.length > 0 || select.value !== '';
       if (toggle) {
         toggle.disabled = automatic;
@@ -353,6 +382,13 @@
       filter();
     });
     input.addEventListener('input', filter);
+    input.addEventListener('keydown', (event) => {
+      if (event.key === 'Escape' && input.value) {
+        event.preventDefault();
+        input.value = '';
+        filter();
+      }
+    });
     select.addEventListener('change', filter);
     reset.addEventListener('click', () => {
       input.value = '';

@@ -446,3 +446,153 @@
     grid-template-columns: 1fr;
   }
 }
+
+/* A directory is scanned by purpose, not a wall of equal feature tiles. */
+.pagenest-resource-directory-ready {
+  --pagenest-resource-ink: var(--pagenest-text, #294238);
+  --pagenest-resource-line: var(--pagenest-border, #dce3dc);
+  color: var(--pagenest-resource-ink);
+}
+.pagenest-resource-directory {
+  display: grid;
+  grid-template-columns: 174px minmax(0, 1fr);
+  gap: 24px;
+  align-items: start;
+}
+.pagenest-resource-results {
+  min-width: 0;
+}
+.pagenest-resource-categories {
+  position: sticky;
+  top: 100px;
+  display: grid;
+  gap: 4px;
+  max-height: calc(100dvh - 120px);
+  overflow: auto;
+}
+.pagenest-resource-categories button {
+  text-align: start;
+  min-height: 44px;
+  padding: 10px 12px;
+  border: 1px solid transparent;
+  border-radius: 6px;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  font-size: 14px;
+  cursor: pointer;
+}
+.pagenest-resource-categories button[aria-pressed='true'] {
+  background: #eaf0e7;
+  color: #294238;
+  border-color: #cbd9c6;
+  font-weight: 600;
+}
+.pagenest-resource-directory-ready .pagenest-resource-controls {
+  background: transparent;
+  border: 0;
+  padding: 0;
+  margin: 20px 0;
+  grid-template-columns: minmax(0, 1fr) auto;
+}
+.pagenest-resource-directory-ready .pagenest-resource-controls > label:nth-child(2) {
+  display: none;
+}
+.pagenest-resource-directory-ready .pagenest-resource-count {
+  font-size: 13px;
+}
+.pagenest-resource-directory-ready .pagenest-resource-grid {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+  margin-block: 12px 24px;
+}
+.pagenest-resource-directory-ready li.pagenest-resource-card {
+  padding: 12px;
+  border-radius: 8px;
+  gap: 10px;
+  min-height: 0;
+  box-shadow: none;
+  transform: none;
+  font-size: 14px;
+  line-height: 1.6;
+}
+.pagenest-resource-directory-ready .pagenest-resource-icon {
+  width: 32px;
+  height: 32px;
+  flex-basis: 32px;
+  border-radius: 7px;
+}
+.pagenest-resource-directory-ready .pagenest-resource-icon svg {
+  width: 24px;
+  height: 24px;
+}
+.pagenest-resource-directory-ready .pagenest-resource-card-title {
+  font-size: 16px;
+}
+.pagenest-resource-directory-ready .pagenest-resource-results > h2 {
+  margin-top: 24px;
+}
+.pagenest-resource-directory-ready .pagenest-resource-results > h2:first-of-type {
+  margin-top: 0;
+}
+.pagenest-resource-directory-ready :is(button, input, select, a):focus-visible {
+  outline: 2px solid currentColor;
+  outline-offset: 3px;
+}
+@media (max-width: 767px) {
+  .pagenest-resource-directory {
+    display: block;
+  }
+  .pagenest-resource-categories {
+    display: none;
+  }
+  .pagenest-resource-directory-ready .pagenest-resource-controls {
+    grid-template-columns: minmax(0, 1fr) auto;
+    gap: 8px;
+  }
+  .pagenest-resource-directory-ready .pagenest-resource-controls > label:first-child {
+    grid-column: 1 / -1;
+  }
+  .pagenest-resource-directory-ready .pagenest-resource-controls > label:nth-child(2) {
+    display: block;
+  }
+  .pagenest-resource-directory-ready .pagenest-resource-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+.pagenest-resource-directory-ready li.pagenest-resource-card {
+  padding: 10px 12px !important;
+}
+.pagenest-resource-directory-ready .pagenest-resource-card .pagenest-resource-card-title {
+  min-height: 36px;
+  margin-bottom: 2px;
+  font-size: 16px;
+}
+.pagenest-resource-directory-ready .pagenest-resource-controls .pagenest-resource-toggle {
+  justify-self: start;
+  grid-column: 1 / -1;
+  margin: 0;
+  height: auto;
+  min-height: 36px;
+  padding: 4px 10px;
+}
+.pagenest-resource-directory-ready li.pagenest-resource-card {
+  background: var(--pagenest-surface, #fff);
+  color: var(--pagenest-muted, #5b6962);
+}
+.pagenest-resource-directory-ready [data-category] {
+  --pagenest-resource-accent: var(--pagenest-accent, #426354);
+  --pagenest-resource-tint: var(--pagenest-soft, #eef2ec);
+}
+.pagenest-resource-directory-ready .pagenest-resource-categories button[aria-pressed='true'] {
+  background: var(--pagenest-soft, #eaf0e7);
+  color: var(--pagenest-heading, #294238);
+  border-color: var(--pagenest-border, #cbd9c6);
+}
+.pagenest-resource-directory-ready
+  .pagenest-resource-controls
+  :is(input[type='search'], select, button) {
+  background: var(--pagenest-surface, #fff) !important;
+  color: var(--pagenest-text, #294238);
+  border-color: var(--pagenest-border, #cbd9c6) !important;
+}
