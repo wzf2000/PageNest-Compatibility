@@ -20,7 +20,7 @@ return [
     'social_qrcode_js' => 'social-qrcode-7b17a98ef360.js',
     'social_share_js' => 'social-share-8c35c20d3c33.js',
     'social_ui_css' => 'social-ui-e57e420cf633.css',
-    'content_css' => 'content-c2e9c491ec42.css',
+    'content_css' => 'content-f77e1048b61e.css',
     'content_js' => 'content-c6d6c5e1694d.js',
     'content_spacing_js' => 'content-spacing-b8aac2d39119.js',
     'media_js' => 'media-compatibility-45fc2cce05e8.js',
