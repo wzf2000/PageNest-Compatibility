@@ -286,6 +286,12 @@ function pagenest_companion_content_project(
         if ($entry['icon']) {
             $li->setAttribute('data-resource-icon', $entry['icon']);
         }
+        // Introductory shortcuts may repeat a destination without becoming directory entries.
+        // Only configured section lists take part in related-entry grouping and counting.
+        $list = $li->parentNode;
+        if (!($list instanceof DOMElement) || !$list->hasAttribute('data-pagenest-list')) {
+            continue;
+        }
         if (isset($cards[$entry['slug']])) {
             $duplicates[$entry['slug']] = true;
         }
@@ -361,6 +367,13 @@ function pagenest_companion_content_render(string $html, int $id): string
     foreach (iterator_to_array($xp->query('.//*[@data-pagenest-reading-nav]', $root)) as $nav) {
         $nav->parentNode->removeChild($nav);
     }
+    $found = pagenest_companion_content_sections_apply(
+        $dom,
+        $xp,
+        $root,
+        $page['sections'] ?? [],
+        $config['name'] === 'resources',
+    );
     if (isset($page['targets_meta'])) {
         pagenest_companion_content_project(
             $dom,
@@ -371,13 +384,6 @@ function pagenest_companion_content_render(string $html, int $id): string
             $config['name'] === 'resources',
         );
     }
-    $found = pagenest_companion_content_sections_apply(
-        $dom,
-        $xp,
-        $root,
-        $page['sections'] ?? [],
-        $config['name'] === 'resources',
-    );
     if ($config['name'] === 'reading_links' && $found) {
         $nav = $dom->createElement('nav');
         $nav->setAttribute('class', 'pagenest-content-nav');

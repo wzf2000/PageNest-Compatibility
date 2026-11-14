@@ -366,6 +366,20 @@ add_filter(
     ],
 );
 $rendered = pagenest_companion_content_render($source, 10);
+$featuredRendered = pagenest_companion_content_render(
+    '<h2>Editorial shortcuts</h2><ul><li><a href="https://fixture.example/event">Event</a> — Festival</li><li><a href="https://fixture.example/private">Private</a></li></ul>' .
+        $source,
+    10,
+);
+check(
+    str_contains($featuredRendered, 'data-resource-parent="event"'),
+    'Editorial duplicate does not disable related entries',
+);
+check(
+    !str_contains($featuredRendered, '>Private<'),
+    'Editorial shortcut uses same server access boundary',
+);
+
 check(
     str_contains($rendered, 'data-pagenest-list="0"') &&
         str_contains($rendered, 'id="facility-introduction"') &&
@@ -662,6 +676,7 @@ if (in_array('--fixture', $argv, true)) {
     $meta[10]['_fixture_release'] = '1';
     $GLOBALS['fixture_content'] = [
         'resources' => $rendered,
+        'resources-featured' => $featuredRendered,
         'guide' => $guideRendered,
         'reading' => $reportRendered,
         'chapter' => $chapterRendered,

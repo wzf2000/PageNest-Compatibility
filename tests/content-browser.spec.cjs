@@ -116,3 +116,17 @@ for (const width of [390, 1440]) {
     });
   });
 }
+
+test('editorial shortcuts retain authorized links without counting duplicates', async ({
+  page,
+}) => {
+  await page.goto('/resources-featured.html');
+  await expect(page.locator('.pagenest-resource-shortcuts a')).toHaveCount(1);
+  await expect(page.locator('.pagenest-resource-shortcuts a')).toHaveAttribute(
+    'href',
+    'https://fixture.example/event',
+  );
+  await expect(page.locator('.pagenest-resource-related')).toBeVisible();
+  await expect(page.locator('.pagenest-resource-card')).toHaveCount(4);
+  await expect(page.getByRole('searchbox')).toBeVisible();
+});

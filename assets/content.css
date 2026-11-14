@@ -596,3 +596,20 @@
   color: var(--pagenest-text, #294238);
   border-color: var(--pagenest-border, #cbd9c6) !important;
 }
+.pagenest-resource-shortcuts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-block: 12px 24px;
+}
+.pagenest-resource-shortcuts a {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  padding: 6px 12px;
+  border: 1px solid var(--pagenest-resource-line);
+  border-radius: 6px;
+  color: var(--pagenest-resource-ink);
+  background: var(--pagenest-surface, #fff);
+  font-size: 14px;
+}

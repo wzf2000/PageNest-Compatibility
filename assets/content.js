@@ -201,7 +201,11 @@
     fragments(root, items, update);
   }
   function resources(root, options) {
-    const items = sections(root, options).filter((item) => item.list);
+    const items = sections(root, options)
+      .filter((item) => item.list)
+      .sort((a, b) =>
+        a.heading.compareDocumentPosition(b.heading) & Node.DOCUMENT_POSITION_FOLLOWING ? -1 : 1,
+      );
     if (!items.length) return;
     const searchText = new WeakMap();
     const cardsBySlug = new Map();
@@ -321,6 +325,17 @@
       categoryButtons.push(button);
     }
     const first = items[0].heading;
+    // Introductory editorial lists remain source-owned; reuse only their authorized links.
+    for (const node of [...root.children]) {
+      if (node === first) break;
+      if (!['UL', 'OL'].includes(node.tagName) || node.hasAttribute('data-pagenest-list')) continue;
+      const links = [...node.querySelectorAll('li > a[href], li > p > a[href]')];
+      if (!links.length || links.length > 8) continue;
+      const shortcuts = make('div', 'pagenest-resource-shortcuts');
+      for (const link of links) shortcuts.append(link.cloneNode(true));
+      node.before(shortcuts);
+      node.hidden = true;
+    }
     for (let node = first; node;) {
       const next = node.nextSibling;
       results.append(node);
@@ -328,7 +343,8 @@
     }
     results.prepend(empty);
     directory.append(categories, results);
-    root.append(ui, directory);
+    root.prepend(ui);
+    root.append(directory);
     root.classList.add('pagenest-resource-directory-ready');
     let expanded = false;
     function filter() {
