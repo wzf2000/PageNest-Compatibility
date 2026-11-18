@@ -647,3 +647,174 @@
   font-size: 20px !important;
   padding-bottom: 4px;
 }
+
+.pagenest-resource-scenes {
+  grid-column: 1 / -1;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+.pagenest-resource-scene-label {
+  margin-inline-end: 4px;
+  font-size: 0.875rem;
+  font-weight: 600;
+}
+@media (max-width: 480px) {
+  .pagenest-resource-scene-label {
+    flex-basis: 100%;
+  }
+}
+.pagenest-resource-directory-ready .pagenest-resource-scenes button {
+  margin: 0;
+  padding-inline: clamp(8px, 2vw, 16px);
+  font-size: 0.875rem;
+}
+.pagenest-resource-directory-ready .pagenest-resource-scenes button[aria-pressed='true'] {
+  background: var(--pagenest-heading, #294238) !important;
+  color: var(--pagenest-surface, #fff);
+  border-color: var(--pagenest-heading, #294238) !important;
+  font-weight: 600;
+}
+
+.pagenest-resource-curated .pagenest-resource-directory {
+  display: block;
+}
+.pagenest-resource-curated .pagenest-resource-controls > label:nth-child(2) {
+  display: block;
+}
+.pagenest-resource-curated .pagenest-resource-controls {
+  grid-template-columns: minmax(0, 2fr) minmax(0, 1fr) auto;
+}
+.pagenest-resource-curated ul.pagenest-resource-featured-links {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  list-style: none;
+  padding: 0 !important;
+  margin: 0 0 12px !important;
+  gap: 8px;
+}
+.pagenest-resource-curated .pagenest-resource-featured-links li {
+  position: relative;
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  align-items: center;
+  align-content: start;
+  gap: 4px 6px;
+  min-width: 0;
+  margin: 0 !important;
+  min-height: 56px;
+  background: var(--pagenest-surface, #fff);
+  color: var(--pagenest-text, #34483f);
+  border-color: var(--pagenest-border, #cad8cc);
+}
+.pagenest-resource-featured-links .pagenest-resource-blurb {
+  display: -webkit-box;
+  grid-column: 1 / -1;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  overflow: hidden;
+  line-height: 1.45;
+}
+.pagenest-resource-featured-links .pagenest-resource-card-title::after {
+  position: absolute;
+  inset: 0;
+  content: '';
+}
+.pagenest-resource-featured-links .pagenest-resource-related {
+  position: relative;
+  z-index: 1;
+  grid-column: 1 / -1;
+}
+.pagenest-resource-filter-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 12px;
+  margin-block: 8px;
+  padding-inline: 10px;
+  border-block: 1px solid var(--pagenest-border, #cad8cc);
+}
+.pagenest-resource-filter-bar button {
+  display: inline-flex;
+  align-items: center;
+  padding: 4px 2px;
+  min-height: 44px;
+  min-width: 44px;
+  justify-content: center;
+  border: 0;
+  color: var(--pagenest-accent, #315e52);
+  background: transparent;
+  font: inherit;
+  font-size: 0.875rem;
+  cursor: pointer;
+}
+.pagenest-resource-filter-toggle::after {
+  content: '';
+  width: 0.45em;
+  height: 0.45em;
+  margin-inline-start: 0.5em;
+  border: solid currentColor;
+  border-width: 0 1px 1px 0;
+  transform: rotate(45deg);
+}
+.pagenest-resource-filter-toggle[aria-expanded='true']::after {
+  transform: rotate(225deg);
+}
+.pagenest-resource-curated .pagenest-resource-filter-bar .pagenest-resource-count {
+  font-size: 0.8125rem;
+}
+@media (max-width: 767px) {
+  .pagenest-resource-curated ul.pagenest-resource-featured-links,
+  .pagenest-resource-curated .pagenest-resource-controls {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+.pagenest-resource-curated .pagenest-resource-featured-links .pagenest-resource-icon {
+  flex: none;
+  width: 26px;
+  height: 26px;
+}
+.pagenest-resource-curated .pagenest-resource-featured-links .pagenest-resource-card-title {
+  min-height: 26px;
+  line-height: 1.35;
+}
+@media (max-width: 767px) {
+  .pagenest-resource-curated .pagenest-resource-featured-links li {
+    padding: 8px !important;
+    gap: 5px;
+  }
+}
+
+.pagenest-resource-curated .pagenest-resource-featured-links {
+  --pagenest-resource-ink: var(--pagenest-heading, #294238);
+  --pagenest-resource-accent: var(--pagenest-accent, #426354);
+  --pagenest-resource-tint: var(--pagenest-soft, #eef2ec);
+}
+
+.pagenest-resource-count-compact {
+  display: none;
+}
+@media (max-width: 767px) {
+  .pagenest-resource-filter-bar {
+    flex-wrap: nowrap;
+    gap: 4px;
+    padding-inline: 0;
+  }
+  .pagenest-resource-filter-bar .pagenest-resource-count {
+    flex: 1 1 auto;
+  }
+  .pagenest-resource-count-detail {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    padding: 0;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+  .pagenest-resource-count-compact {
+    display: inline;
+  }
+}

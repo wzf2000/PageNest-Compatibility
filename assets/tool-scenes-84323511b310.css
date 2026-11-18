@@ -1,0 +1,10 @@
+.pagenest-tool-host[data-tool-scene] {
+  min-inline-size: 0;
+  max-inline-size: 100%;
+}
+.pagenest-tool-host[data-tool-scene] > .pagenest-tool-scene-label {
+  margin-block: 0 0.6rem;
+  color: inherit;
+  font-size: 0.875rem;
+  line-height: 1.5;
+}

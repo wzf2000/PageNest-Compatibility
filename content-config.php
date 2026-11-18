@@ -55,7 +55,7 @@ function pagenest_companion_content_heading($heading): void
         throw new InvalidArgumentException('Heading selector');
     }
 }
-function pagenest_companion_content_sections($sections): void
+function pagenest_companion_content_sections($sections, bool $resources = false): void
 {
     if (!pagenest_companion_content_list($sections, 64)) {
         throw new InvalidArgumentException('Sections');
@@ -65,7 +65,7 @@ function pagenest_companion_content_sections($sections): void
         if (!is_array($section)) {
             throw new InvalidArgumentException('Section');
         }
-        pagenest_companion_content_keys($section, [
+        $fields = [
             'heading',
             'anchor',
             'label',
@@ -73,7 +73,23 @@ function pagenest_companion_content_sections($sections): void
             'list_kind',
             'default_open',
             'start_list',
-        ]);
+        ];
+        if ($resources) {
+            $fields[] = 'device_order';
+        }
+        pagenest_companion_content_keys($section, $fields);
+        if (array_key_exists('device_order', $section)) {
+            $order = $section['device_order'];
+            if (!is_array($order) || !$order) {
+                throw new InvalidArgumentException('Section device order');
+            }
+            pagenest_companion_content_keys($order, ['mobile', 'desktop']);
+            foreach ($order as $position) {
+                if (!is_int($position) || $position < 1 || $position > 9999) {
+                    throw new InvalidArgumentException('Section device position');
+                }
+            }
+        }
         pagenest_companion_content_heading($section['heading'] ?? null);
         $selector =
             $section['heading']['level'] .
@@ -136,6 +152,12 @@ function pagenest_companion_content_validate_module(string $name, $module): arra
             'empty',
             'count',
             'filtered_count',
+            'scene',
+            'featured',
+            'filters',
+            'scene_all',
+            'scene_mobile',
+            'scene_desktop',
             'related',
             'show_related',
             'hide_related',
@@ -222,7 +244,7 @@ function pagenest_companion_content_validate_module(string $name, $module): arra
             ) {
                 throw new InvalidArgumentException('Targets metadata');
             }
-            pagenest_companion_content_sections($page['sections'] ?? []);
+            pagenest_companion_content_sections($page['sections'] ?? [], $name === 'resources');
             if (isset($page['external_links'])) {
                 if (!pagenest_companion_content_list($page['external_links'])) {
                     throw new InvalidArgumentException('External list');

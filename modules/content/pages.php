@@ -206,6 +206,24 @@ function pagenest_companion_resource_entries(array $page): array
             $byUrl[$url] = [
                 'slug' => (string) $entry['slug'],
                 'icon' => $page['icons'][$entry['slug']] ?? null,
+                'blurb' =>
+                    is_string($entry['discovery_blurb'] ?? null) &&
+                    preg_match('/^[^\r\n]{1,120}$/uD', trim($entry['discovery_blurb']))
+                        ? trim($entry['discovery_blurb'])
+                        : '',
+                'rank' =>
+                    is_int($entry['discovery_rank'] ?? null) &&
+                    $entry['discovery_rank'] > 0 &&
+                    $entry['discovery_rank'] <= 9999
+                        ? $entry['discovery_rank']
+                        : 0,
+                'scene' => in_array(
+                    $entry['device_scene'] ?? null,
+                    ['mobile', 'desktop', 'both'],
+                    true,
+                )
+                    ? $entry['device_scene']
+                    : null,
             ];
         }
     }
@@ -237,7 +255,14 @@ function pagenest_companion_content_project(
     }
     foreach ($xp->query('.//li', $root) as $li) {
         foreach (
-            ['data-resource-icon', 'data-resource-slug', 'data-resource-parent']
+            [
+                'data-resource-icon',
+                'data-resource-slug',
+                'data-resource-parent',
+                'data-resource-scene',
+                'data-resource-rank',
+                'data-resource-blurb',
+            ]
             as $attribute
         ) {
             $li->removeAttribute($attribute);
@@ -283,6 +308,9 @@ function pagenest_companion_content_project(
         }
         $entry = $entries[rtrim($url, '/')];
         $li->setAttribute('data-resource-slug', $entry['slug']);
+        if ($entry['scene']) {
+            $li->setAttribute('data-resource-scene', $entry['scene']);
+        }
         if ($entry['icon']) {
             $li->setAttribute('data-resource-icon', $entry['icon']);
         }
@@ -291,6 +319,12 @@ function pagenest_companion_content_project(
         $list = $li->parentNode;
         if (!($list instanceof DOMElement) || !$list->hasAttribute('data-pagenest-list')) {
             continue;
+        }
+        if ($entry['rank']) {
+            $li->setAttribute('data-resource-rank', (string) $entry['rank']);
+            if ($entry['blurb'] !== '') {
+                $li->setAttribute('data-resource-blurb', $entry['blurb']);
+            }
         }
         if (isset($cards[$entry['slug']])) {
             $duplicates[$entry['slug']] = true;

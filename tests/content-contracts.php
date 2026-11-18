@@ -359,9 +359,21 @@ $source =
 add_filter(
     'pagenest_companion_resource_entries',
     static fn($entries) => [
-        ['slug' => 'hall', 'canonical_url' => 'https://fixture.example/hall'],
-        ['slug' => 'event', 'canonical_url' => 'https://fixture.example/event'],
-        ['slug' => 'result', 'canonical_url' => 'https://fixture.example/result'],
+        [
+            'slug' => 'hall',
+            'device_scene' => 'both',
+            'canonical_url' => 'https://fixture.example/hall',
+        ],
+        [
+            'slug' => 'event',
+            'device_scene' => 'desktop',
+            'canonical_url' => 'https://fixture.example/event',
+        ],
+        [
+            'slug' => 'result',
+            'device_scene' => 'mobile',
+            'canonical_url' => 'https://fixture.example/result',
+        ],
         ['slug' => 'invented', 'canonical_url' => 'https://invented.example/'],
     ],
 );
@@ -433,6 +445,58 @@ check(
     'Nested projection idempotent',
 );
 $providerHooks = $hooks['pagenest_companion_resource_entries'];
+add_filter('pagenest_companion_resource_entries', static function ($entries) {
+    $ranks = ['event' => 1, 'result' => 2, 'hall' => 3];
+    foreach ($entries as &$entry) {
+        $entry['discovery_rank'] = $ranks[$entry['slug']] ?? 0;
+        $entry['discovery_blurb'] = 'Read <today> & explore';
+    }
+    return $entries;
+});
+$curated = pagenest_companion_content_render($featuredRendered, 10);
+check(
+    substr_count($curated, 'data-resource-rank=') === 3,
+    'Ranks only decorate approved section cards',
+);
+check(
+    pagenest_companion_content_render($curated, 10) === $curated,
+    'Ranked projection is idempotent',
+);
+check(
+    substr_count($curated, 'data-resource-blurb="Read &lt;today&gt; &amp; explore"') === 3,
+    'Authorized rank blurbs are escaped',
+);
+$orderedInput = $input;
+foreach ([[2, 3], [3, 1], [1, 2]] as $index => [$mobile, $desktop]) {
+    $orderedInput['modules']['resources']['pages'][0]['sections'][$index]['device_order'] = compact(
+        'mobile',
+        'desktop',
+    );
+}
+$orderedProfile = pagenest_companion_content_validate($orderedInput);
+check($orderedProfile['invalid_modules'] === [], 'Device order on resource sections');
+$GLOBALS['pagenest_companion_content_profile'] = $orderedProfile;
+$orderedSource = str_replace(
+    '<h2>Events</h2>',
+    '<aside id="unrelated-note">A note.</aside><h2>Events</h2>',
+    $source,
+);
+$orderedSource = str_replace(
+    '<a href="https://fixture.example/hall">Hall</a> — Public facility</li><li><a href="https://external.example/facility">External</a>',
+    '<a href="https://external.example/facility">External</a></li><li><a href="https://fixture.example/hall">Hall</a> — Public facility',
+    $orderedSource,
+);
+$ordered = pagenest_companion_content_render($orderedSource, 10);
+$GLOBALS['pagenest_companion_content_profile'] = $profile;
+$orderedInput['modules']['resources']['pages'][0]['sections'][0]['device_order'] = ['mobile' => 0];
+check(
+    in_array(
+        'resources',
+        pagenest_companion_content_validate($orderedInput)['invalid_modules'],
+        true,
+    ),
+    'Invalid device order rejected',
+);
 $hooks['pagenest_companion_resource_entries'] = [];
 $generic = pagenest_companion_content_render($source, 10);
 check(
@@ -676,6 +740,8 @@ if (in_array('--fixture', $argv, true)) {
     $meta[10]['_fixture_release'] = '1';
     $GLOBALS['fixture_content'] = [
         'resources' => $rendered,
+        'resources-ordered' => $ordered,
+        'resources-curated' => $curated,
         'resources-featured' => $featuredRendered,
         'guide' => $guideRendered,
         'reading' => $reportRendered,

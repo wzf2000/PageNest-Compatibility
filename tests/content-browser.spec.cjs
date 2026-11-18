@@ -4,13 +4,56 @@ for (const width of [390, 1440]) {
     test.use({ viewport: { width, height: 900 } });
     test('resource search, grouping, category and anchors', async ({ page }) => {
       await page.goto('/resources.html');
+      const initial = width < 768 ? 'Mobile' : 'Desktop';
+      const other = width < 768 ? 'Desktop' : 'Mobile';
+      const otherWidth = width < 768 ? 1440 : 390;
+      const sceneButton = (name) => page.getByRole('button', { name, exact: true });
+      const toggle = page.locator('.pagenest-resource-toggle');
+      await expect(toggle).toBeHidden();
+      await expect(sceneButton(initial)).toHaveAttribute('aria-pressed', 'true');
+      await expect(page.locator('.pagenest-resource-card:visible')).toHaveCount(2);
+      await page.setViewportSize({ width: otherWidth, height: 900 });
+      await expect(sceneButton(other)).toHaveAttribute('aria-pressed', 'true');
+      await sceneButton('All devices').click();
+      await expect(toggle).toBeVisible();
+      await toggle.press('Enter');
+      await expect(toggle).toHaveAttribute('aria-expanded', 'true');
+      await toggle.press('Enter');
+      await expect(toggle).toHaveAttribute('aria-expanded', 'false');
+      await page.setViewportSize({ width, height: 900 });
+      await expect(sceneButton('All devices')).toHaveAttribute('aria-pressed', 'true');
+      await page.reload();
+      await expect(sceneButton('All devices')).toHaveAttribute('aria-pressed', 'true');
       await expect(page.locator('.pagenest-resource-card:visible')).toHaveCount(3);
       await expect(page.locator('.pagenest-resource-related')).toBeVisible();
       await expect(page.locator('.pagenest-resource-icon svg')).toHaveCount(4);
+      await page.getByRole('button', { name: 'Mobile', exact: true }).press('Enter');
+      await expect(page.locator('.pagenest-resource-card:visible')).toHaveCount(2);
+      await expect(page.locator('[data-resource-slug="result"]')).toBeVisible();
+      await page.getByRole('searchbox').fill('hall');
+      await expect(page.locator('.pagenest-resource-card:visible')).toHaveCount(1);
+      if (width < 768) await page.getByRole('combobox').selectOption('2');
+      else await page.locator('[data-category-value="2"]').click();
+      await expect(page.locator('.pagenest-resource-empty')).toBeVisible();
+      await page.getByRole('searchbox').press('Escape');
+      await expect(page.locator('.pagenest-resource-card:visible')).toHaveCount(1);
+      await expect(sceneButton('Mobile')).toHaveAttribute('aria-pressed', 'true');
+      if (width < 768) await page.getByRole('combobox').selectOption('');
+      else await page.locator('[data-category-value=""]').click();
+      await page.getByRole('button', { name: 'Desktop', exact: true }).click();
+      await expect(page.locator('.pagenest-resource-card:visible')).toHaveCount(2);
+      await expect(page.locator('[data-resource-slug="hall"]')).toBeVisible();
+      await expect(page.locator('[data-resource-slug="result"]')).toBeHidden();
+      await page.getByRole('button', { name: 'Reset filters' }).click();
+      await expect(page.getByRole('button', { name: 'All devices' })).toHaveAttribute(
+        'aria-pressed',
+        'true',
+      );
       const introduction = page.locator('#facility-introduction');
       await expect(introduction).toBeVisible();
       await expect(page.locator('#hidden-introduction')).toBeHidden();
       await page.getByRole('searchbox').fill('festival');
+      await expect(toggle).toBeHidden();
       await expect(introduction).toBeHidden();
       await expect(page.locator('.pagenest-resource-card:visible')).toHaveCount(1);
       await page.getByRole('button', { name: 'Reset filters' }).click();
@@ -42,6 +85,76 @@ for (const width of [390, 1440]) {
       expect(
         await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1),
       ).toBe(true);
+    });
+    test('ranked cards lead the directory and retain their original links', async ({ page }) => {
+      await page.goto('/resources-curated.html');
+      const panel = page.locator('.pagenest-resource-controls');
+      const featured = page.locator('.pagenest-resource-featured');
+      const picks = featured.locator('.pagenest-resource-card-title');
+      await expect(panel).toBeHidden();
+      await expect(featured.locator('.pagenest-resource-blurb').first()).toHaveText(
+        'Read <today> & explore',
+      );
+      await expect(picks).toHaveText(width < 768 ? ['Result', 'Hall'] : ['Event', 'Hall']);
+      await expect(page.locator('.pagenest-resource-shortcuts')).toBeHidden();
+      await expect(page.locator('.pagenest-resource-card')).toHaveCount(4);
+      await page.getByRole('button', { name: 'All devices' }).click();
+      await expect(picks).toHaveText(['Event', 'Hall']);
+      await expect(picks.first()).toHaveAttribute('href', 'https://fixture.example/event');
+      const trigger = page.getByRole('button', { name: 'Search and filter' });
+      await trigger.press('Enter');
+      const search = page.getByRole('searchbox');
+      await expect(search).toBeFocused();
+      await search.fill('festival');
+      await expect(featured).toBeHidden();
+      await expect(
+        page.locator('.pagenest-resource-results .pagenest-resource-card:visible'),
+      ).toHaveCount(1);
+      await search.press('Escape');
+      await expect(picks).toHaveCount(2);
+      await search.press('Escape');
+      await expect(trigger).toBeFocused();
+      await expect(panel).toBeHidden();
+      expect(
+        await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1),
+      ).toBe(true);
+    });
+    test('device order moves section ranges, preserves source card order and filter identity', async ({
+      page,
+    }) => {
+      await page.goto('/resources-ordered.html');
+      const headings = page.locator('.pagenest-resource-results [data-pagenest-section]');
+      const select = page.locator('.pagenest-resource-controls select');
+      const values = () =>
+        select.locator('option').evaluateAll((nodes) => nodes.map((node) => node.value));
+      await expect(headings).toHaveText(
+        width < 768 ? ['Results', 'Facilities', 'Events'] : ['Events', 'Results', 'Facilities'],
+      );
+      expect(await values()).toEqual(width < 768 ? ['', '2', '0'] : ['', '1', '0']);
+      await expect(page.locator('#unrelated-note')).toHaveCount(1);
+      expect(
+        await page
+          .locator('#facility-introduction')
+          .evaluate((node) => node.previousElementSibling.textContent),
+      ).toBe('Facilities');
+      await page.getByRole('button', { name: 'All devices' }).click();
+      await expect(headings).toHaveText(['Facilities', 'Events', 'Results']);
+      expect(await values()).toEqual(['', '0', '1', '2']);
+      await page.getByRole('button', { name: 'Search and filter' }).click();
+      await select.selectOption('0');
+      await expect(
+        page.locator('[data-pagenest-list="0"] .pagenest-resource-card-title'),
+      ).toHaveText(['External', 'Hall']);
+      await page.locator('button[data-scene="desktop"]').click();
+      await expect(select).toHaveValue('0');
+      await expect(headings).toHaveText(['Events', 'Results', 'Facilities']);
+      await select.selectOption('1');
+      const search = page.getByRole('searchbox');
+      await search.fill('unmatched term');
+      await expect(select).toHaveValue('1');
+      await page.locator('button[data-scene="mobile"]').click();
+      await expect(select).toHaveValue('');
+      await expect(search).toHaveValue('unmatched term');
     });
     test('generic guide lists, keyboard and preserved empty anchors', async ({ page }) => {
       await page.goto('/guide.html');
@@ -121,6 +234,9 @@ test('editorial shortcuts retain authorized links without counting duplicates', 
   page,
 }) => {
   await page.goto('/resources-featured.html');
+  await page.getByRole('button', { name: 'Mobile', exact: true }).click();
+  await expect(page.locator('.pagenest-resource-shortcuts')).toBeHidden();
+  await page.getByRole('button', { name: 'All devices' }).click();
   await expect(page.locator('.pagenest-resource-shortcuts a')).toHaveCount(1);
   await expect(page.locator('.pagenest-resource-shortcuts a')).toHaveAttribute(
     'href',

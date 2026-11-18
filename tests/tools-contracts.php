@@ -68,6 +68,10 @@ function wp_enqueue_script(...$args)
 {
     $GLOBALS['scripts'][] = $args;
 }
+function plugins_url($asset, $file)
+{
+    return 'https://example.invalid/plugin/' . $asset;
+}
 function wp_print_styles($handles)
 {
     $GLOBALS['printed_styles'] = ($GLOBALS['printed_styles'] ?? 0) + 1;
@@ -195,6 +199,9 @@ try {
             !class_exists(SiteTools\PrivateServices::class, false),
     );
     $text = $tool('count', 'text-count');
+    $text['device_scene'] = 'both';
+    $text['device_layout'] = 'editor';
+    $text['device_scene_label'] = 'Read & edit';
     $text['assets'] = ['tools.css', 'text-count.js'];
     $random = $tool('random', 'random-number', 3);
     $random['assets'] = ['tools.css', 'random-number.js'];
@@ -207,6 +214,16 @@ try {
     check(
         'random renderer',
         str_contains(Host::render('random', true), 'data-tool="random-number"'),
+    );
+    $scene = Host::render('count');
+    check(
+        'authorized scene attributes',
+        str_contains($scene, 'data-tool-scene="both" data-tool-layout="editor"'),
+    );
+    check('single escaped scene caption', substr_count($scene, 'Read &amp; edit') === 1);
+    check(
+        'legacy host has no scene',
+        !str_contains(Host::render('random', true), 'data-tool-scene'),
     );
     check('provider resource URLs', str_contains($GLOBALS['styles'][0][1], '/basic/assets/'));
     check('provider resource handles', str_contains($GLOBALS['styles'][0][0], 'pagenest-basic'));

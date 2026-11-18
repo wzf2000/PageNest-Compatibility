@@ -129,16 +129,38 @@ final class Host
         try {
             $links = self::assets($tool, $editorPreview);
             $content = Providers::render($tool, $editorPreview);
+            $sceneAttributes = self::sceneAttributes($tool);
+            $label = $tool['device_scene_label'] ?? '';
+            $caption =
+                $sceneAttributes && is_string($label) && trim($label) !== ''
+                    ? '<p class="pagenest-tool-scene-label">' . esc_html($label) . '</p>'
+                    : '';
             return $links .
                 '<div class="pagenest-tool-host" data-tool-slug="' .
                 esc_attr($slug) .
-                '">' .
+                '"' .
+                $sceneAttributes .
+                '>' .
+                $caption .
                 $content .
                 '</div>';
         } catch (\Throwable $e) {
             error_log('site-tools render failed');
             return '<p class="site-tools-unavailable">工具暂时不可用，请稍后重试。</p>';
         }
+    }
+    private static function sceneAttributes(array $tool): string
+    {
+        $scene = $tool['device_scene'] ?? '';
+        if (!in_array($scene, ['mobile', 'desktop', 'both'], true)) {
+            return '';
+        }
+        $attributes = ' data-tool-scene="' . esc_attr($scene) . '"';
+        $layout = $tool['device_layout'] ?? '';
+        if (is_string($layout) && preg_match('/^[a-z][a-z0-9-]{0,47}$/D', $layout)) {
+            $attributes .= ' data-tool-layout="' . esc_attr($layout) . '"';
+        }
+        return $attributes;
     }
     private static function assets(array $tool, bool $preview, bool $printStyles = true): string
     {
@@ -162,6 +184,20 @@ final class Host
                 wp_enqueue_style($handle, $url, [], VERSION);
                 $styles[] = $handle;
             }
+        }
+        if (self::sceneAttributes($tool) !== '') {
+            $manifest = require dirname(__DIR__, 2) . '/assets/manifest.php';
+            $handle = 'pagenest-tool-scenes';
+            wp_enqueue_style(
+                $handle,
+                plugins_url(
+                    'assets/' . $manifest['tool_scenes_css'],
+                    dirname(__DIR__, 2) . '/pagenest-compatibility.php',
+                ),
+                $styles,
+                null,
+            );
+            $styles[] = $handle;
         }
         if (!$styles || !$printStyles) {
             return '';

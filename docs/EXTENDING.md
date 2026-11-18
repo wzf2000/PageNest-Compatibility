@@ -158,7 +158,7 @@ GitHub 和 Google 使用每次授权独立的 S256 PKCE；Google 同时绑定 no
 - `archives` 使用 `items` 列表；每项为 `{taxonomy,term_id,intro,groups,start_posts}`，`taxonomy` 只接受 category/post_tag，`groups` 为 `{taxonomy,term_id}` 列表，`start_posts` 为已有整数文章 ID。系列目标需要实际公开无密码文章，阅读入口也须公开无密码。只在第一页、非后台/feed/REST 的首个主循环插入一次；不改变分类、菜单或文章。
 - `chapter_display` 使用 `document_meta`、`heading_aliases_meta`、`library_meta`；`hide_first_title` 可选布尔值。标题、重复标题与历史别名只在展示时补齐；已有 ID 和空锚点保留。返回目录使用现有 `pagenest_companion_can_read()`，私人目录要求当前用户权限，锁定密码目录不显示。过滤优先级为 30，后续相对链接为 32、段落身份为 35。间距只处理展示文本，跳过代码、属性、TeX、段落气泡和私人界面，不写回正文或注册表。
 
-各模块可提供纯文本 `labels`：resources 支持 `search`、`placeholder`、`category`、`all`、`reset`、`empty`、`count`、`filtered_count`、`related`、`show_related`、`hide_related`、`matched_related`、`group_hint`；guide 支持 `controls`、`overview`、`expand`、`list`、`closed`、`opened`、`partial`；reading_links 支持 `navigation`；archives 支持 `navigation`、`groups`、`starts`；chapter_display 支持 `navigation`、`return`。缺省使用通用英文文字，`{count}` 仅作数字替换。
+各模块可提供纯文本 `labels`：resources 支持 `search`、`placeholder`、`category`、`all`、`reset`、`empty`、`count`、`filtered_count`、`scene`、`scene_all`、`scene_mobile`、`scene_desktop`、`filters`、`featured`、`related`、`show_related`、`hide_related`、`matched_related`、`group_hint`；guide 支持 `controls`、`overview`、`expand`、`list`、`closed`、`opened`、`partial`；reading_links 支持 `navigation`；archives 支持 `navigation`、`groups`、`starts`；chapter_display 支持 `navigation`、`return`。缺省使用通用英文文字，`{count}` 仅作数字替换。
 
 `pagenest_companion_resource_entries` filter 接收提供方条目数组和当前页面配置；返回的条目使用 `slug`、`canonical_url`。该接口只装饰已批准链接，不能授权链接或调用工具、成绩、游戏或经验业务。无效或有歧义的提供方条目忽略，授权仍完全依赖服务端目标映射与白名单。
 
@@ -274,3 +274,7 @@ WordPress 原生导出与擦除在可选开关关闭后仍登记；只处理本�
 偏好保存在 `_pagenest_reading_preferences`，独立包含 `enabled`、`epoch`、`revision`、`values`，不随阅读位置更新 revision。`POST .../preferences/consent` 接受 `{revision}`，已有同意仅绑定当前设备；`POST .../preferences/update` 接受 `{revision,epoch,values}`，`values` 仅含用户改动的 `size`、`width`、`palette` 白名单字段；`POST .../preferences/withdraw` 接受 `{revision}`，清空值并轮换 epoch 和 revision。暂停模块时仍允许独立撤回两类同意；原生隐私擦除在同一事务中撤回三类状态，真实用户删除定向清理三键。
 
 主题交互通过版本 1 的 `pagenest-reader-preferences-ready/request/change/apply/applied` 事件，细节见 PageNest 1.8.0 扩展说明。只有 `source:user` 的 `change` 按 `changed` 字段上传；远程应用不写本机偏好或触发上传。主题没有协议时保留撤回，不声称应用成功。主要前端契约不依赖兄弟仓库；使用显式最小协议替身，指定兼容主题时再运行真实主题集成。`tests/reading-sync-wordpress.php` 仅允许在 `PAGENEST_READING_SYNC_TEST_LAB=true` 的可丢弃 WordPress 环境运行。
+
+工具登记项可用 `device_scene` 指定 `mobile`、`desktop` 或 `both`。公开目录按已授权入口提供场景筛选，两端适用的入口匹配两个选项。首次打开时按 767px 断点切换手机或电脑常用，主动选择后沿用当前标签页的选择。“全部设备”和重置均可查看完整目录。工具宿主将场景和可选的 `device_layout`（小写字母开头，限 48 个小写字母、数字或连字符）投射为 `data-tool-scene` 和 `data-tool-layout`，供界面样式使用。 可选的纯文本 `device_scene_label` 用于在工具前显示一行场景说明。
+
+工具登记可选 `discovery_rank`（1–9999 的整数，较小值优先，0 或缺省不参与精选）。目录从已授权、符合当前设备条件的原始卡片中取前四张，同分保持原次序；默认分类内也按精选排名排列，未排名条目排在最后。资源页可给各节配置 `device_order`，用 `mobile`、`desktop` 的 1–9999 整数指定分类在相应设备上的顺序。同分及未指定的分类保留源文相对顺序，未指定排最后。启用后分类内始终沿用源文顺序，全部设备与无 JavaScript 视图保留原分类次序。输入关键词或选择分类后，精选回到原分类展示。 精选可选用 `discovery_blurb` 提供至多 120 个字符的单行纯文本用途，普通目录保留原说明。
