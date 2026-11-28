@@ -2,6 +2,8 @@
 /** Synthetic paragraph identities must ignore generated teaching UI, not hidden author text. */
 define('ABSPATH', __DIR__);
 $fixture_meta = [];
+$fixture_content = [];
+$meta_reads = 0;
 function add_action(...$args) {}
 function add_filter(...$args) {}
 function pagenest_companion_config($section, $key)
@@ -10,8 +12,14 @@ function pagenest_companion_config($section, $key)
 }
 function get_post_meta($id, ...$args)
 {
-    global $fixture_meta;
+    global $fixture_meta, $meta_reads;
+    ++$meta_reads;
     return $fixture_meta[$id] ?? [];
+}
+function get_post_field($field, $id, $context)
+{
+    global $fixture_content;
+    return $fixture_content[$id];
 }
 function update_post_meta($id, $key, $value)
 {
@@ -65,4 +73,79 @@ teaching_assert(
     'Comment anchors missing or duplicated.',
 );
 teaching_assert(str_contains($rendered, 'Output 2'), 'Generated display content was deleted.');
+
+// Old registries store normalized text, even for code. Context distinguishes identical hashes.
+$plain = 'value < limit';
+$separator = 'A separator.';
+$literal = "\n  value\t<\n limit  \n";
+function legacy_block($id, $text, $previous, $next)
+{
+    return [
+        'id' => $id,
+        'text' => $text,
+        'hash' => hash('sha256', $text),
+        'prev' => $previous === null ? '' : hash('sha256', $previous),
+        'next' => $next === null ? '' : hash('sha256', $next),
+        'active' => true,
+    ];
+}
+$legacy = [
+    legacy_block('old-p', $plain, null, $separator),
+    legacy_block('old-between', $separator, $plain, $plain),
+    legacy_block('old-code', $plain, $separator, null),
+];
+$fixture_meta[11] = $legacy;
+$fixture_content[11] =
+    '<aside data-pagenest-generated><pre data-pagenest-block="old-code">Output</pre></aside>' .
+    '<p>value &lt; limit</p><p>A separator.</p>' .
+    "<PRE><code>\n  value\t&lt;\n limit<span data-mbb-generated>Run</span>  \n</code></PRE>";
+$rendered = pagenest_pc_blocks($fixture_content[11], 11);
+teaching_assert(
+    str_contains($rendered, '<p data-pagenest-block="old-p" id="old-p">'),
+    'Old paragraph ID was lost.',
+);
+teaching_assert(
+    str_contains($rendered, '<pre data-pagenest-block="old-code" id="old-code">'),
+    'Old PRE ID was lost.',
+);
+teaching_assert(
+    pagenest_pc_quote(11, $legacy[0]) === $plain,
+    'Identical PRE text replaced the paragraph quote.',
+);
+teaching_assert(
+    pagenest_pc_quote(11, $legacy[2]) === $literal,
+    'Lost authored code whitespace or included generated UI.',
+);
+$fixture_content[11] =
+    '<p>A separator.</p><pre data-pagenest-block="old-code">Unregistered revision</pre>';
+teaching_assert(
+    pagenest_pc_quote(11, $legacy[2]) === $plain,
+    'A stale DOM attribute replaced the registry snapshot.',
+);
+teaching_assert($fixture_meta[11] === $legacy, 'Read-only quote lookup rewrote the old registry.');
+
+$fixture_content[12] = '<p>value &lt; limit</p>';
+$before_reads = $meta_reads;
+teaching_assert(
+    pagenest_pc_quote(12, $legacy[0]) === $plain && $before_reads === $meta_reads,
+    'Plain quote lookup rescanned the registry.',
+);
+
+$fixture_content[13] = "<p>X</p><pre>\n  dup</pre><p>X</p><pre>dup\t</pre><p>X</p>";
+pagenest_pc_blocks($fixture_content[13], 13, true);
+foreach ([$fixture_meta[13][1], $fixture_meta[13][3]] as $ambiguous) {
+    teaching_assert(
+        pagenest_pc_quote(13, $ambiguous) === 'dup',
+        'Chose an ambiguous PRE from identical old neighbors.',
+    );
+}
+
+$fixture_meta[14] = [['id' => 'old-cjk', 'text' => '甲 乙', 'prev' => '', 'next' => '']];
+$GLOBALS['mbb_migrating'] = true;
+$migrating = pagenest_pc_blocks('<p>甲乙</p>', 14);
+unset($GLOBALS['mbb_migrating']);
+teaching_assert(
+    str_contains($migrating, 'data-pagenest-block="old-cjk"'),
+    'Legacy migration match lost its ID.',
+);
 echo "Teaching paragraph identity contracts passed.\n";

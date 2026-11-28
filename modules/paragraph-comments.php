@@ -59,7 +59,7 @@ function pagenest_pc_generated_node($node)
     return false;
 }
 
-function pagenest_pc_author_text($node)
+function pagenest_pc_author_text($node, $literal = false)
 {
     $copy = $node->cloneNode(true);
     $xp = new DOMXPath($node->ownerDocument);
@@ -67,11 +67,11 @@ function pagenest_pc_author_text($node)
     foreach (iterator_to_array($generated) as $child) {
         $child->parentNode?->removeChild($child);
     }
-    return trim(preg_replace('/\s+/u', ' ', $copy->textContent));
+    return $literal ? $copy->textContent : trim(preg_replace('/\s+/u', ' ', $copy->textContent));
 }
 
 // Registry changes only on saves/explicit CLI refresh. Frontend rendering is read-only.
-function pagenest_pc_blocks($html, $id, $persist = false)
+function pagenest_pc_resolve_blocks($html, $id, $persist)
 {
     $dom = new DOMDocument('1.0', 'UTF-8');
     $oldErrors = libxml_use_internal_errors(true);
@@ -102,14 +102,20 @@ function pagenest_pc_blocks($html, $id, $persist = false)
     if (!is_array($old)) {
         $old = [];
     }
+    $old_by_hash = [];
+    foreach ($old as $block) {
+        if (is_string($block['hash'] ?? null)) {
+            $old_by_hash[$block['hash']][] = $block;
+        }
+    }
     $counts = array_count_values(array_column($items, 'hash'));
-    $used = [];
+    $matched = [];
     $registry = [];
     foreach ($items as $i => $item) {
         $prev = $items[$i - 1]['hash'] ?? '';
         $next = $items[$i + 1]['hash'] ?? '';
         $matches = array_values(
-            array_filter($old, fn($v) => $v['hash'] === $item['hash'] && !isset($used[$v['id']])),
+            array_filter($old_by_hash[$item['hash']] ?? [], fn($v) => !isset($matched[$v['id']])),
         );
         // Only during source-preserving migration: WordPress may remove a CJK soft-break space.
         if (!$matches && !empty($GLOBALS['mbb_migrating'])) {
@@ -124,7 +130,7 @@ function pagenest_pc_blocks($html, $id, $persist = false)
                 $matches = array_values(
                     array_filter(
                         $old,
-                        fn($v) => !isset($used[$v['id']]) && $key($v['text']) === $normalized,
+                        fn($v) => !isset($matched[$v['id']]) && $key($v['text']) === $normalized,
                     ),
                 );
             }
@@ -143,21 +149,21 @@ function pagenest_pc_blocks($html, $id, $persist = false)
         if (!$bid) {
             continue;
         } // Ambiguous/new unsaved block cannot accept a note yet.
-        $used[$bid] = true;
-        $registry[] = [
-            'id' => $bid,
-            'hash' => $item['hash'],
-            'text' => $item['text'],
-            'prev' => $prev,
-            'next' => $next,
-            'active' => true,
-        ];
-        $item['node']->setAttribute('data-pagenest-block', $bid);
-        $item['node']->setAttribute('id', $bid);
+        $matched[$bid] = $item['node'];
+        if ($persist) {
+            $registry[] = [
+                'id' => $bid,
+                'hash' => $item['hash'],
+                'text' => $item['text'],
+                'prev' => $prev,
+                'next' => $next,
+                'active' => true,
+            ];
+        }
     }
     if ($persist) {
         foreach ($old as $v) {
-            if (!isset($used[$v['id']])) {
+            if (!isset($matched[$v['id']])) {
                 $v['active'] = false;
                 $registry[] = $v;
             }
@@ -167,6 +173,16 @@ function pagenest_pc_blocks($html, $id, $persist = false)
             pagenest_companion_config('paragraphs', 'registry_meta'),
             wp_slash($registry),
         );
+    }
+    return [$dom, $matched];
+}
+
+function pagenest_pc_blocks($html, $id, $persist = false)
+{
+    [$dom, $matched] = pagenest_pc_resolve_blocks($html, $id, $persist);
+    foreach ($matched as $bid => $node) {
+        $node->setAttribute('data-pagenest-block', (string) $bid);
+        $node->setAttribute('id', (string) $bid);
     }
     $root = $dom->getElementById('pagenest-pc-root');
     $out = '';
@@ -324,22 +340,16 @@ function pagenest_pc_live_block($post_id, $block_id)
 
 function pagenest_pc_quote($post_id, $block)
 {
-    // Preserve code line breaks for new quotes without changing the registry's identity algorithm.
-    $html = pagenest_pc_blocks(get_post_field('post_content', $post_id, 'raw'), $post_id);
-    $dom = new DOMDocument('1.0', 'UTF-8');
-    $old_errors = libxml_use_internal_errors(true);
-    $dom->loadHTML(
-        '<?xml encoding="UTF-8"><div>' . $html . '</div>',
-        LIBXML_HTML_NOIMPLIED | LIBXML_HTML_NODEFDTD,
-    );
-    libxml_clear_errors();
-    libxml_use_internal_errors($old_errors);
-    foreach ($dom->getElementsByTagName('pre') as $node) {
-        if ($node->getAttribute('data-pagenest-block') === $block['id']) {
-            return $node->textContent;
-        }
+    $html = get_post_field('post_content', $post_id, 'raw');
+    if (stripos($html, '<pre') === false) {
+        return $block['text'];
     }
-    return $block['text'];
+    // Only an authored, registry-matched PRE can supply literal whitespace.
+    [, $matched] = pagenest_pc_resolve_blocks($html, $post_id, false);
+    $node = $matched[$block['id']] ?? null;
+    return $node && $node->tagName === 'pre'
+        ? pagenest_pc_author_text($node, true)
+        : $block['text'];
 }
 
 function pagenest_pc_save($input, $import = false, $public_comment = false)
@@ -443,20 +453,21 @@ function pagenest_pc_save($input, $import = false, $public_comment = false)
             }
             return pagenest_pc_data($existing[0]);
         }
-        $block = pagenest_pc_live_block($post_id, $block_id);
-        if (!$block && !$import) {
-            return pagenest_pc_error(
-                'block_missing',
-                '段落已变化或无法唯一定位，请重新选择。',
-                409,
-            );
-        }
-        $quote = $block ? pagenest_pc_quote($post_id, $block) : '';
         if ($import) {
             $quote = pagenest_pc_literal_quote($input['quote'] ?? null);
             if (is_wp_error($quote)) {
                 return $quote;
             }
+        } else {
+            $block = pagenest_pc_live_block($post_id, $block_id);
+            if (!$block) {
+                return pagenest_pc_error(
+                    'block_missing',
+                    '段落已变化或无法唯一定位，请重新选择。',
+                    409,
+                );
+            }
+            $quote = pagenest_pc_quote($post_id, $block);
         }
         $data = [
             'uuid' => $uuid,

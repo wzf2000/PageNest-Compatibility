@@ -101,6 +101,14 @@ function get_posts($args)
 }
 
 function clean_post_cache($id) {}
+function get_post_field($field, $id, $context)
+{
+    return get_post($id)->$field ?? '';
+}
+function wp_generate_uuid4()
+{
+    return '00000000-0000-4000-8000-000000000001';
+}
 function add_post_meta($id, $key, $value, $unique = false)
 {
     global $meta, $writes;
@@ -517,5 +525,44 @@ $meta[10]['_pagenest_series'] = '';
 check(
     'explicit empty neutral series stays authoritative',
     pagenest_companion_post_setting(10, 'series') === '',
+);
+// Relink an old private note through the mutation entry point, including its version checks.
+$wpdb->locked = false;
+$GLOBALS['pagenest_companion_profile'] = pagenest_companion_validate($profile);
+$posts[90] = $note;
+$posts[10]->post_content = "<pre>  first\nsecond\t</pre>";
+$meta[10]['_pagenest_comments_enabled'] = '1';
+$meta[10]['_fixture_registry'] = [
+    [
+        'id' => 'old-code-id',
+        'text' => 'first second',
+        'hash' => hash('sha256', 'first second'),
+        'prev' => '',
+        'next' => '',
+        'active' => true,
+    ],
+];
+$previous = $meta[90]['_fixture_data'];
+$request = new class (['id' => 90, 'version' => pagenest_pc_version($previous)]) extends ArrayObject
+{
+    public function get_json_params()
+    {
+        return ['version' => $this['version'], 'block_id' => 'old-code-id'];
+    }
+};
+$user = 3;
+check('relink rejects a different author', pagenest_pc_mutate($request)->code === 'denied');
+$user = 1;
+$relinked = pagenest_pc_mutate($request);
+check(
+    'relink preserves literal PRE and original association',
+    $relinked['quote'] === "  first\nsecond\t" &&
+        $relinked['previous_quote'] === $previous['quote'] &&
+        $relinked['previous_block_id'] === $previous['block_id'] &&
+        $relinked['visibility'] === 'author_only',
+);
+check(
+    'repeating a stale relink conflicts',
+    pagenest_pc_mutate($request)->code === 'version_conflict',
 );
 echo "$checks Companion contract checks passed\n";
