@@ -312,6 +312,94 @@ if ($mode === 'seed') {
     } catch (InvalidArgumentException $error) {
         lab_assert(true, 'Unknown profile key rejected before feature loading');
     }
+    // Run import-only cases last so earlier visibility counts keep their original fixtures.
+    $import_ids = [];
+    $previous_user = get_current_user_id();
+    try {
+        $timestamp_cases = [
+            [
+                'created_at' => '2026-11-01T01:02:03+00:00',
+                'updated_at' => '2026-11-29T04:05:06+00:00',
+                'previous_quote' => 'Earlier synthetic quote',
+                'previous_block_id' => 'earlier-block',
+            ],
+            [],
+            ['updated_at' => null],
+            ['updated_at' => 123],
+            ['updated_at' => []],
+            ['updated_at' => str_repeat('x', 65)],
+            [
+                'created_at' => '<b>2026-11-01T01:02:03Z</b>',
+                'updated_at' => '<b>2026-11-29T04:05:06Z</b>',
+            ],
+        ];
+        foreach ($timestamp_cases as $case => $optional) {
+            $input = $optional + [
+                'document_id' => get_post_meta($post, $paragraphs['document_meta'], true),
+                'block_id' => $registry[0]['id'],
+                'quote' => $registry[0]['text'],
+                'text' => 'Synthetic import timestamp case ' . $case,
+                'uuid' => wp_generate_uuid4(),
+                'visibility' => 'public',
+            ];
+            $response = lab_request('POST', '/' . $namespace . '/import', $reader, [
+                'schema' => 1,
+                'notes' => [$input],
+            ]);
+            $saved = $response->get_data()[0] ?? [];
+            lab_assert(
+                $response->get_status() === 200 && isset($saved['id']),
+                'Import timestamp case saved ' . $case,
+            );
+            $import_ids[] = $saved['id'];
+            lab_assert(
+                $saved['visibility'] === 'author_only' && isset($saved['created_at']),
+                'Import remains private with creation timestamp ' . $case,
+            );
+            foreach (
+                ['created_at', 'updated_at', 'previous_quote', 'previous_block_id']
+                as $field
+            ) {
+                if (
+                    isset($optional[$field]) &&
+                    is_string($optional[$field]) &&
+                    strlen($optional[$field]) <= 64
+                ) {
+                    $expected = in_array($field, ['created_at', 'updated_at'], true)
+                        ? sanitize_text_field($optional[$field])
+                        : $optional[$field];
+                    lab_assert(
+                        ($saved[$field] ?? null) === $expected,
+                        'Import preserves optional field ' . $field . ' case ' . $case,
+                    );
+                } elseif ($field === 'updated_at') {
+                    lab_assert(
+                        !array_key_exists($field, $saved),
+                        'Absent or invalid optional update timestamp is omitted ' . $case,
+                    );
+                }
+            }
+            $before = get_post_meta($saved['id'], $paragraphs['data_meta'], true);
+            $input['created_at'] = '2020-01-01T00:00:00Z';
+            $input['updated_at'] = '2026-12-01T00:00:00Z';
+            $input['text'] = 'Changed retry input';
+            $retry = lab_request('POST', '/' . $namespace . '/import', $reader, [
+                'schema' => 1,
+                'notes' => [$input],
+            ]);
+            lab_assert(
+                $retry->get_status() === 200 &&
+                    ($retry->get_data()[0] ?? null) === $saved &&
+                    get_post_meta($saved['id'], $paragraphs['data_meta'], true) === $before,
+                'Existing import UUID preserves timestamps and all record data ' . $case,
+            );
+        }
+    } finally {
+        foreach ($import_ids as $id) {
+            wp_delete_post($id, true);
+        }
+        wp_set_current_user($previous_user);
+    }
 } else {
     throw new RuntimeException('Expected seed or verify mode');
 }
