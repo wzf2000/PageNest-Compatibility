@@ -91,12 +91,16 @@ const text = {
   importHelp: 'Imported records remain private.',
   imported: 'Import processed.',
   importChecking: 'Checking complete backup…',
-  importInvalid: 'Invalid complete backup.',
-  importTooLarge: 'One record exceeds 5 MB.',
+  importInvalid:
+    'Nothing was imported. Select the complete original backup; JSON or format is invalid.',
+  importTooLarge: 'Nothing was imported. One record exceeds 5 MB.',
+  importUnreadable: 'Nothing was imported. File unreadable; select the complete original backup.',
+  importFileInterrupted:
+    'Import stopped: confirmed %1$s records; %2$s failed. File unreadable; select the complete original backup.',
   importProgress: 'Processed %1$s records; %2$s failed.',
   importComplete: 'Import finished: processed %1$s records; %2$s failed.',
   importInterrupted:
-    'Import stopped: confirmed %1$s records; %2$s failed. Choose the same backup to retry.',
+    'Import stopped: confirmed %1$s records; %2$s failed. Restore the connection and choose the same exported backup to retry.',
   savedLater: 'Saved for later.',
   enableFirst: 'Enable device memory first.',
 };
@@ -839,18 +843,21 @@ test('complete validation rejects malformed tail and invalid shell before any wr
     '{"schema":1,"notes":[{},]}',
     '{"schema":1,"notes":[\u00a0]}',
     '{"schema":1,"notes":[{}],"notes":[]}',
-    JSON.stringify({ schema: 1, notes: backupNotes(1, 600000) }),
   ]) {
     await page.getByLabel(text.import, { exact: true }).setInputFiles({
       name: 'invalid.json',
       mimeType: 'application/json',
       buffer: Buffer.from(body),
     });
-    await expect(page.getByRole('status').last()).toContainText(
-      'Import stopped: confirmed 0 records',
-    );
+    await expect(page.getByRole('status').last()).toHaveText(text.importInvalid);
     await expect(page.getByLabel(text.import, { exact: true })).toBeEnabled();
   }
+  await page.getByLabel(text.import, { exact: true }).setInputFiles({
+    name: 'oversized.json',
+    mimeType: 'application/json',
+    buffer: Buffer.from(JSON.stringify({ schema: 1, notes: backupNotes(1, 600000) })),
+  });
+  await expect(page.getByRole('status').last()).toHaveText(text.importTooLarge);
   expect(writes).toBe(0);
 });
 test('import reports record failures and can retry an interrupted backup with original UUIDs', async ({
@@ -867,7 +874,7 @@ test('import reports record failures and can retry an interrupted backup with or
       json: route
         .request()
         .postDataJSON()
-        .notes.map((_, i) => (i === 0 ? { error: 'Synthetic record unavailable' } : { id: 1 })),
+        .notes.map((_, i) => (i === 0 ? { error: '章节不存在或不唯一' } : { id: 1 })),
     });
   });
   await fixture(page, 1440);
@@ -876,8 +883,9 @@ test('import reports record failures and can retry an interrupted backup with or
   await expect(page.getByRole('status').last()).toContainText(
     'Import stopped: confirmed 50 records; 1 failed.',
   );
-  await expect(page.locator('[data-pn-import-failures]')).toContainText(
-    '1: Synthetic record unavailable',
+  await expect(page.locator('[data-pn-import-failures]')).toContainText('1: 章节不存在或不唯一');
+  await expect(page.getByRole('status').last()).toHaveText(
+    'Import stopped: confirmed 50 records; 1 failed. Restore the connection and choose the same exported backup to retry.',
   );
   await page.getByLabel(text.import, { exact: true }).setInputFiles({
     name: 'reading-records.json',
@@ -915,4 +923,105 @@ test('page hiding stops remaining backup requests and clears private feedback', 
   expect(calls).toBe(1);
   await expect(page.locator('[data-pn-import-failures]')).toBeEmpty();
   await expect(page.getByRole('status').last()).toBeEmpty();
+});
+
+test('unreadable backup reports no writes without exposing native file errors', async ({
+  page,
+}) => {
+  let writes = 0;
+  await page.route('**/records/import', (route) => {
+    writes++;
+    return route.fulfill({ json: [] });
+  });
+  await fixture(page, 390);
+  await page.evaluate(() => {
+    Blob.prototype.arrayBuffer = async () => {
+      throw new DOMException('Failed to read PRIVATE_FRAGMENT', 'NotReadableError');
+    };
+  });
+  await chooseBackup(page, JSON.stringify({ schema: 1, notes: backupNotes(1) }));
+  await expect(page.getByRole('status').last()).toHaveText(text.importUnreadable);
+  expect(writes).toBe(0);
+});
+test('Chinese malformed backup feedback directs to complete original without parser text', async ({
+  page,
+}) => {
+  let writes = 0;
+  await page.route('**/records/import', (route) => {
+    writes++;
+    return route.fulfill({ json: [] });
+  });
+  await fixture(page, 390);
+  const message =
+    '没有导入任何记录。备份不完整或 JSON 格式不正确，请选择从“我的阅读”导出的完整原备份。';
+  await page.evaluate((message) => {
+    window.PageNestReading.text.importInvalid = message;
+  }, message);
+  await chooseBackup(page, '{"schema":1,"notes":[{"text":"PRIVATE_FRAGMENT');
+  await expect(page.getByRole('status').last()).toHaveText(message);
+  await expect(page.getByRole('status').last()).not.toContainText(
+    /PRIVATE_FRAGMENT|SyntaxError|JSON input|重试/,
+  );
+  expect(writes).toBe(0);
+  await page.screenshot({ path: '.runtime/reading-backup-invalid-rc2-390.png', fullPage: true });
+});
+test('unconfirmed import responses preserve counts without displaying native response errors', async ({
+  page,
+}) => {
+  let mode = 'invalid-json',
+    calls = 0;
+  await page.route('**/records/import', (route) => {
+    calls++;
+    if (mode === 'invalid-json')
+      return route.fulfill({ body: 'PRIVATE_FRAGMENT', contentType: 'application/json' });
+    return route.fulfill({
+      json: route
+        .request()
+        .postDataJSON()
+        .notes.map(() => ({})),
+    });
+  });
+  await fixture(page, 1440);
+  const body = JSON.stringify({ schema: 1, notes: backupNotes(51) });
+  await chooseBackup(page, body);
+  const message =
+    'Import stopped: confirmed 0 records; 0 failed. Restore the connection and choose the same exported backup to retry.';
+  await expect(page.getByRole('status').last()).toHaveText(message);
+  expect(calls).toBe(1);
+  mode = 'missing-result';
+  await page.getByLabel(text.import, { exact: true }).setInputFiles({
+    name: 'backup.json',
+    mimeType: 'application/json',
+    buffer: Buffer.from(body),
+  });
+  await expect(page.getByRole('status').last()).toHaveText(message);
+  await expect(page.getByRole('status').last()).not.toContainText(
+    /PRIVATE_FRAGMENT|SyntaxError|Unexpected|fetch/,
+  );
+  expect(calls).toBe(2);
+});
+test('file read failure after a confirmed batch retains counts and uses file recovery guidance', async ({
+  page,
+}) => {
+  let calls = 0;
+  await page.route('**/records/import', async (route) => {
+    calls++;
+    await page.evaluate(() => {
+      Blob.prototype.arrayBuffer = async () => {
+        throw Error('NotReadableError PRIVATE_FRAGMENT');
+      };
+    });
+    await route.fulfill({
+      json: route
+        .request()
+        .postDataJSON()
+        .notes.map(() => ({ id: 1 })),
+    });
+  });
+  await fixture(page, 390);
+  await chooseBackup(page, JSON.stringify({ schema: 1, notes: backupNotes(101, 200) }));
+  await expect(page.getByRole('status').last()).toHaveText(
+    'Import stopped: confirmed 50 records; 0 failed. File unreadable; select the complete original backup.',
+  );
+  expect(calls).toBe(1);
 });

@@ -328,7 +328,7 @@ msgid "Companion social connections"
 msgstr ""
 
 #: modules/reading/bootstrap.php:513
-msgid "Complete backups are checked locally and restored in batches. Keep this page visible. If interrupted, select the same backup to retry. Existing UUIDs are reused; imported records remain private."
+msgid "Complete backups are checked locally and restored in batches. Keep this page visible. If a request is interrupted, restore the connection and select the same exported backup to retry. Existing UUIDs are reused; imported records remain private."
 msgstr ""
 
 #: modules/services/turnstile.php:157
@@ -459,7 +459,7 @@ msgstr ""
 msgid "Enable content guide"
 msgstr ""
 
-#: modules/reading/bootstrap.php:543
+#: modules/reading/bootstrap.php:551
 msgid "Enable device memory in My reading first."
 msgstr ""
 
@@ -572,18 +572,23 @@ msgstr ""
 msgid "Import a JSON backup"
 msgstr ""
 
-#: modules/reading/bootstrap.php:530
+#: modules/reading/bootstrap.php:538
 #, php-format
 msgid "Import finished: processed %1$s records; %2$s failed. Reload records to review."
 msgstr ""
 
-#: modules/reading/bootstrap.php:538
+#: modules/reading/bootstrap.php:546
 msgid "Import processed. Reload records to review the results."
 msgstr ""
 
-#: modules/reading/bootstrap.php:534
+#: modules/reading/bootstrap.php:542
 #, php-format
-msgid "Import stopped: confirmed %1$s records; %2$s failed. Choose the same backup to retry; existing UUIDs are reused."
+msgid "Import stopped: confirmed %1$s records; %2$s failed. A request failed or its result could not be confirmed. Restore the connection and select the same exported backup to retry; existing UUIDs are reused."
+msgstr ""
+
+#: modules/reading/bootstrap.php:533
+#, php-format
+msgid "Import stopped: confirmed %1$s records; %2$s failed. The backup file could not be checked or read again. Select the complete original backup to retry."
 msgstr ""
 
 #: modules/diagnostics.php:67
@@ -814,6 +819,18 @@ msgstr ""
 msgid "Notes"
 msgstr ""
 
+#: modules/reading/bootstrap.php:525
+msgid "Nothing was imported. One record exceeds the 5 MB import request limit; this file cannot be restored in batches."
+msgstr ""
+
+#: modules/reading/bootstrap.php:529
+msgid "Nothing was imported. The backup file could not be read. Select the complete original backup exported from My reading."
+msgstr ""
+
+#: modules/reading/bootstrap.php:521
+msgid "Nothing was imported. The backup is incomplete or its JSON format is invalid. Select the complete original backup exported from My reading."
+msgstr ""
+
 #: modules/notifications/presentation.php:195
 msgid "Notification preference saved."
 msgstr ""
@@ -848,10 +865,6 @@ msgstr ""
 
 #: modules/reading/bootstrap.php:450
 msgid "On this device"
-msgstr ""
-
-#: modules/reading/bootstrap.php:525
-msgid "One record exceeds the 5 MB import request limit."
 msgstr ""
 
 #: modules/diagnostics.php:33
@@ -970,7 +983,7 @@ msgstr ""
 msgid "Private notes"
 msgstr ""
 
-#: modules/reading/bootstrap.php:529
+#: modules/reading/bootstrap.php:537
 #, php-format
 msgid "Processed %1$s records; %2$s failed."
 msgstr ""
@@ -1124,7 +1137,7 @@ msgstr ""
 msgid "Save this page, with a result for each attachment"
 msgstr ""
 
-#: modules/reading/bootstrap.php:542
+#: modules/reading/bootstrap.php:550
 msgid "Saved for later on this device."
 msgstr ""
 
@@ -1326,10 +1339,6 @@ msgstr ""
 
 #: modules/series-maintenance.php:268
 msgid "The atomic save exceeded its locking budget. No chapter orders were saved."
-msgstr ""
-
-#: modules/reading/bootstrap.php:521
-msgid "The backup must be a complete schema-1 JSON file with a notes array."
 msgstr ""
 
 #: modules/series-maintenance.php:444

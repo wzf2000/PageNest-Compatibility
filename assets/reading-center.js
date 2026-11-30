@@ -271,6 +271,14 @@
   // Split only the schema-1 notes array. Native JSON.parse validates each value and
   // the complete outer object; no record is retained between file passes.
   async function scanBackup(file, visit, check) {
+    const problem = (backup) => Object.assign(Error(), { backup });
+    const parse = (text) => {
+      try {
+        return JSON.parse(text);
+      } catch {
+        throw problem('invalid');
+      }
+    };
     const decoder = new TextDecoder('utf-8', { fatal: true });
     let shell = '',
       value = '',
@@ -286,25 +294,35 @@
       afterComma = false,
       count = 0;
     const accept = async () => {
-      const note = JSON.parse(value);
+      const note = parse(value);
       value = '';
       // Account for the actual compact REST envelope, including UTF-8 expansion.
       if (new TextEncoder().encode(JSON.stringify({ schema: 1, notes: [note] })).length > 5000000)
-        throw Error(t.importTooLarge);
+        throw problem('tooLarge');
       check();
       await visit(note, ++count);
     };
     for (let offset = 0; offset < file.size; offset += 65536) {
       check();
       const end = Math.min(offset + 65536, file.size);
-      const chunk = decoder.decode(await file.slice(offset, end).arrayBuffer(), {
-        stream: end < file.size,
-      });
+      let buffer, chunk;
+      try {
+        buffer = await file.slice(offset, end).arrayBuffer();
+      } catch {
+        check();
+        throw problem('unreadable');
+      }
+      check();
+      try {
+        chunk = decoder.decode(buffer, { stream: end < file.size });
+      } catch {
+        throw problem('invalid');
+      }
       check();
       for (const char of chunk) {
         if (inNotes && !quoted && depth === 2 && (char === ',' || char === ']')) {
           if (/[^ \t\r\n]/.test(value)) await accept();
-          else if (char === ',' || afterComma) throw Error(t.importInvalid);
+          else if (char === ',' || afterComma) throw problem('invalid');
           if (char === ',') {
             afterComma = true;
             continue;
@@ -317,11 +335,11 @@
         }
         if (inNotes) {
           value += char;
-          if (value.length > 5000000) throw Error(t.importTooLarge);
+          if (value.length > 5000000) throw problem('tooLarge');
           if (!/[ \t\r\n]/.test(char)) afterComma = false;
         } else {
           shell += char;
-          if (shell.length > 5000000) throw Error(t.importInvalid);
+          if (shell.length > 5000000) throw problem('invalid');
         }
         if (quoted) {
           if (keyQuoted) keyToken += char;
@@ -330,7 +348,7 @@
           else if (char === '"') {
             quoted = false;
             if (keyQuoted) {
-              key = JSON.parse(keyToken);
+              key = parse(keyToken);
               keyQuoted = false;
             }
           }
@@ -344,7 +362,7 @@
           }
         } else if (char === '{' || char === '[') {
           if (char === '[' && depth === 1 && key === 'notes' && previous === ':') {
-            if (found) throw Error(t.importInvalid);
+            if (found) throw problem('invalid');
             found = inNotes = true;
             afterComma = false;
             key = '';
@@ -355,7 +373,7 @@
       }
     }
     check();
-    const backup = JSON.parse(shell);
+    const backup = parse(shell);
     if (
       inNotes ||
       !found ||
@@ -365,7 +383,7 @@
       !Array.isArray(backup.notes) ||
       backup.notes.length !== 0
     )
-      throw Error(t.importInvalid);
+      throw problem('invalid');
     return count;
   }
   const centers = [];
@@ -679,7 +697,8 @@
       let confirmed = 0,
         failed = 0,
         batch = [],
-        bytes = 0;
+        bytes = 0,
+        checking = true;
       const check = () => {
         if (turn !== generation || document.hidden) throw Object.assign(Error(), { stale: true });
       };
@@ -697,7 +716,13 @@
         if (
           !Array.isArray(data) ||
           data.length !== size ||
-          data.some((item) => !item || typeof item !== 'object')
+          data.some(
+            (item) =>
+              !item ||
+              Array.isArray(item) ||
+              typeof item !== 'object' ||
+              !(typeof item.error === 'string' || (Number.isInteger(item.id) && item.id > 0)),
+          )
         )
           throw Error(t.error);
         confirmed += size;
@@ -720,6 +745,7 @@
         // before the second pass can make the first write.
         await scanBackup(selected, () => {}, check);
         check();
+        checking = false;
         await scanBackup(
           selected,
           async (note) => {
@@ -734,9 +760,17 @@
         await flush();
         progress(t.importComplete);
       } catch (error) {
-        if (!error.stale) {
-          progress(t.importInterrupted);
-          if (error.message) status.append(node('span', ' ' + error.message));
+        if (!error.stale && turn === generation && !document.hidden) {
+          if (checking) {
+            status.textContent =
+              error.backup === 'unreadable'
+                ? t.importUnreadable
+                : error.backup === 'tooLarge'
+                  ? t.importTooLarge
+                  : t.importInvalid;
+          } else {
+            progress(error.backup ? t.importFileInterrupted : t.importInterrupted);
+          }
         }
       } finally {
         batch = [];

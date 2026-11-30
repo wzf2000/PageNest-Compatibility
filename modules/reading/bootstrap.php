@@ -511,7 +511,7 @@ add_action('wp_enqueue_scripts', static function () {
             'export' => __('Export my records as JSON', 'pagenest-companion'),
             'import' => __('Import a JSON backup', 'pagenest-companion'),
             'importHelp' => __(
-                'Complete backups are checked locally and restored in batches. Keep this page visible. If interrupted, select the same backup to retry. Existing UUIDs are reused; imported records remain private.',
+                'Complete backups are checked locally and restored in batches. Keep this page visible. If a request is interrupted, restore the connection and select the same exported backup to retry. Existing UUIDs are reused; imported records remain private.',
                 'pagenest-companion',
             ),
             'importChecking' => __(
@@ -519,11 +519,19 @@ add_action('wp_enqueue_scripts', static function () {
                 'pagenest-companion',
             ),
             'importInvalid' => __(
-                'The backup must be a complete schema-1 JSON file with a notes array.',
+                'Nothing was imported. The backup is incomplete or its JSON format is invalid. Select the complete original backup exported from My reading.',
                 'pagenest-companion',
             ),
             'importTooLarge' => __(
-                'One record exceeds the 5 MB import request limit.',
+                'Nothing was imported. One record exceeds the 5 MB import request limit; this file cannot be restored in batches.',
+                'pagenest-companion',
+            ),
+            'importUnreadable' => __(
+                'Nothing was imported. The backup file could not be read. Select the complete original backup exported from My reading.',
+                'pagenest-companion',
+            ),
+            'importFileInterrupted' => __(
+                'Import stopped: confirmed %1$s records; %2$s failed. The backup file could not be checked or read again. Select the complete original backup to retry.',
                 'pagenest-companion',
             ),
             'importProgress' => __('Processed %1$s records; %2$s failed.', 'pagenest-companion'),
@@ -532,7 +540,7 @@ add_action('wp_enqueue_scripts', static function () {
                 'pagenest-companion',
             ),
             'importInterrupted' => __(
-                'Import stopped: confirmed %1$s records; %2$s failed. Choose the same backup to retry; existing UUIDs are reused.',
+                'Import stopped: confirmed %1$s records; %2$s failed. A request failed or its result could not be confirmed. Restore the connection and select the same exported backup to retry; existing UUIDs are reused.',
                 'pagenest-companion',
             ),
             'imported' => __(
