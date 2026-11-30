@@ -493,12 +493,14 @@ function pagenest_pc_save($input, $import = false, $public_comment = false)
             $data['_entry_kind'] = 'comment';
         }
         if ($import) {
-            if (
-                isset($input['created_at']) &&
-                is_string($input['created_at']) &&
-                strlen($input['created_at']) <= 64
-            ) {
-                $data['created_at'] = sanitize_text_field($input['created_at']);
+            foreach (['created_at', 'updated_at'] as $timestamp) {
+                if (
+                    isset($input[$timestamp]) &&
+                    is_string($input[$timestamp]) &&
+                    strlen($input[$timestamp]) <= 64
+                ) {
+                    $data[$timestamp] = sanitize_text_field($input[$timestamp]);
+                }
             }
             if (
                 isset($input['source_version']) &&
