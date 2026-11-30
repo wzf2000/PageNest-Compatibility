@@ -91,8 +91,8 @@ msgstr "分组标题"
 msgid "Import a JSON backup"
 msgstr "导入 JSON 备份"
 
-msgid "Import keeps records private and reuses existing UUIDs. Review per-record results; it never publishes a record."
-msgstr "导入记录保持私人，并复用已有 UUID。请逐条检查结果；导入不会公开记录。"
+msgid "Complete backups are checked locally and restored in batches. Keep this page visible. If interrupted, select the same backup to retry. Existing UUIDs are reused; imported records remain private."
+msgstr "完整备份会先在本机检查，再分批恢复。请保持页面可见；中断后可重新选择同一备份重试。已有 UUID 会沿用，导入的记录保持私人。"
 
 msgid "Import processed. Reload records to review the results."
 msgstr "导入已处理，请重新加载记录核对结果。"
@@ -1152,3 +1152,21 @@ msgstr "停止自动阅读"
 
 msgid "Saving reading preferences. You can withdraw after this request finishes."
 msgstr "正在保存阅读偏好，完成后可撤回。"
+
+msgid "Checking the complete backup before importing…"
+msgstr "正在检查完整备份，确认无误后开始导入……"
+
+msgid "The backup must be a complete schema-1 JSON file with a notes array."
+msgstr "备份必须是完整的 schema-1 JSON 文件，并包含 notes 数组。"
+
+msgid "One record exceeds the 5 MB import request limit."
+msgstr "单条记录超过 5 MB 导入请求上限。"
+
+msgid "Processed %1$s records; %2$s failed."
+msgstr "已处理 %1$s 条，失败 %2$s 条。"
+
+msgid "Import finished: processed %1$s records; %2$s failed. Reload records to review."
+msgstr "导入结束：已处理 %1$s 条，失败 %2$s 条。请重新加载记录查看。"
+
+msgid "Import stopped: confirmed %1$s records; %2$s failed. Choose the same backup to retry; existing UUIDs are reused."
+msgstr "导入中断：已确认 %1$s 条，失败 %2$s 条。可重新选择同一备份重试，已有 UUID 不会重复导入。"

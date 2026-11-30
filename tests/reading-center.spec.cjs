@@ -90,6 +90,13 @@ const text = {
   import: 'Import a JSON backup',
   importHelp: 'Imported records remain private.',
   imported: 'Import processed.',
+  importChecking: 'Checking complete backup…',
+  importInvalid: 'Invalid complete backup.',
+  importTooLarge: 'One record exceeds 5 MB.',
+  importProgress: 'Processed %1$s records; %2$s failed.',
+  importComplete: 'Import finished: processed %1$s records; %2$s failed.',
+  importInterrupted:
+    'Import stopped: confirmed %1$s records; %2$s failed. Choose the same backup to retry.',
   savedLater: 'Saved for later.',
   enableFirst: 'Enable device memory first.',
 };
@@ -752,4 +759,160 @@ test('reading shortcode keeps dialog list spacing and muted hints under real art
   expect(actual.hintSize).toBe('14px');
   expect(actual.hintSpace).toBe('12px');
   expect(actual).toEqual(await measure(page.locator('dialog .pn-reading')));
+});
+
+function backupNotes(count, length = 40) {
+  return Array.from({ length: count }, (_, index) => ({
+    uuid: `00000000-0000-4000-8000-${String(index).padStart(12, '0')}`,
+    document_id: 'synthetic-document',
+    text: '中文😀"\\\n'.repeat(length),
+    quote: 'braces {}, commas , and brackets []',
+    nested: { array: [null, true, { escaped: '\\"' }] },
+    visibility: 'public',
+  }));
+}
+async function chooseBackup(page, body) {
+  await page.getByRole('tab', { name: text.notes, exact: true }).click();
+  await page.getByText(text.backup, { exact: true }).click();
+  await page.getByLabel(text.import, { exact: true }).setInputFiles({
+    name: 'reading-records.json',
+    mimeType: 'application/json',
+    buffer: Buffer.from(body),
+  });
+}
+test('complete backup restores 501 records over 5 MB in bounded UTF-8 requests', async ({
+  page,
+}) => {
+  const notes = backupNotes(501, 1500),
+    bodies = [];
+  const body = JSON.stringify({ exported_at: 'synthetic', notes, schema: 1 }, null, 2);
+  expect(Buffer.byteLength(body)).toBeGreaterThan(5000000);
+  await page.route('**/records/import', (route) => {
+    bodies.push(route.request().postData());
+    return route.fulfill({
+      json: route
+        .request()
+        .postDataJSON()
+        .notes.map(() => ({ id: 1 })),
+    });
+  });
+  await fixture(page, 390);
+  await page.evaluate(() => {
+    Blob.prototype.text = () => {
+      throw Error('Unbounded file text read');
+    };
+    const slice = Blob.prototype.slice;
+    window.backupSliceSizes = [];
+    Blob.prototype.slice = function (start, end, ...args) {
+      window.backupSliceSizes.push(end - start);
+      return slice.call(this, start, end, ...args);
+    };
+  });
+  await chooseBackup(page, body);
+  await expect(page.getByRole('status').last()).toHaveText(
+    'Import finished: processed 501 records; 0 failed.',
+  );
+  expect(bodies.length).toBeGreaterThan(10);
+  expect(
+    await page.evaluate(() => window.backupSliceSizes.every((size) => size <= 65536)),
+  ).toBeTruthy();
+  expect(bodies.every((body) => Buffer.byteLength(body) <= 262144)).toBeTruthy();
+  expect(bodies.every((body) => JSON.parse(body).notes.length <= 50)).toBeTruthy();
+  expect(bodies.flatMap((body) => JSON.parse(body).notes)).toEqual(notes);
+  await expect(page.getByLabel(text.import, { exact: true })).toBeEnabled();
+  await page.screenshot({ path: '.runtime/reading-backup-390.png', fullPage: true });
+});
+test('complete validation rejects malformed tail and invalid shell before any writes', async ({
+  page,
+}) => {
+  let writes = 0;
+  await page.route('**/records/import', (route) => {
+    writes++;
+    return route.fulfill({ json: [] });
+  });
+  await fixture(page, 1440);
+  await page.getByRole('tab', { name: text.notes, exact: true }).click();
+  await page.getByText(text.backup, { exact: true }).click();
+  for (const body of [
+    JSON.stringify({ schema: 1, notes: backupNotes(501) }).slice(0, -1),
+    JSON.stringify({ schema: 2, notes: backupNotes(501) }),
+    '{"schema":1,"notes":[{},]}',
+    '{"schema":1,"notes":[\u00a0]}',
+    '{"schema":1,"notes":[{}],"notes":[]}',
+    JSON.stringify({ schema: 1, notes: backupNotes(1, 600000) }),
+  ]) {
+    await page.getByLabel(text.import, { exact: true }).setInputFiles({
+      name: 'invalid.json',
+      mimeType: 'application/json',
+      buffer: Buffer.from(body),
+    });
+    await expect(page.getByRole('status').last()).toContainText(
+      'Import stopped: confirmed 0 records',
+    );
+    await expect(page.getByLabel(text.import, { exact: true })).toBeEnabled();
+  }
+  expect(writes).toBe(0);
+});
+test('import reports record failures and can retry an interrupted backup with original UUIDs', async ({
+  page,
+}) => {
+  const notes = backupNotes(101),
+    received = [];
+  let calls = 0;
+  await page.route('**/records/import', (route) => {
+    calls++;
+    received.push(route.request().postDataJSON().notes);
+    if (calls === 2) return route.abort();
+    return route.fulfill({
+      json: route
+        .request()
+        .postDataJSON()
+        .notes.map((_, i) => (i === 0 ? { error: 'Synthetic record unavailable' } : { id: 1 })),
+    });
+  });
+  await fixture(page, 1440);
+  const body = JSON.stringify({ schema: 1, notes });
+  await chooseBackup(page, body);
+  await expect(page.getByRole('status').last()).toContainText(
+    'Import stopped: confirmed 50 records; 1 failed.',
+  );
+  await expect(page.locator('[data-pn-import-failures]')).toContainText(
+    '1: Synthetic record unavailable',
+  );
+  await page.getByLabel(text.import, { exact: true }).setInputFiles({
+    name: 'reading-records.json',
+    mimeType: 'application/json',
+    buffer: Buffer.from(body),
+  });
+  await expect(page.getByRole('status').last()).toHaveText(
+    'Import finished: processed 101 records; 3 failed.',
+  );
+  expect(received[0]).toEqual(received[2]);
+  await page.screenshot({ path: '.runtime/reading-backup-1440.png', fullPage: true });
+});
+test('page hiding stops remaining backup requests and clears private feedback', async ({
+  page,
+}) => {
+  let calls = 0;
+  await page.route('**/records/import', async (route) => {
+    calls++;
+    await page.evaluate(() => {
+      Object.defineProperty(document, 'hidden', { configurable: true, value: true });
+      document.dispatchEvent(new Event('visibilitychange'));
+    });
+    await route
+      .fulfill({
+        json: route
+          .request()
+          .postDataJSON()
+          .notes.map(() => ({ id: 1 })),
+      })
+      .catch(() => {});
+  });
+  await fixture(page, 390);
+  await chooseBackup(page, JSON.stringify({ schema: 1, notes: backupNotes(101) }));
+  await expect(page.getByLabel(text.import, { exact: true })).toBeEnabled();
+  expect(calls).toBe(1);
+  await expect(page.locator('[data-pn-import-failures]')).toBeEmpty();
+  await expect(page.getByRole('status').last()).toBeEmpty();
 });

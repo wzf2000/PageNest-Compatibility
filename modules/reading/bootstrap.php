@@ -511,7 +511,28 @@ add_action('wp_enqueue_scripts', static function () {
             'export' => __('Export my records as JSON', 'pagenest-companion'),
             'import' => __('Import a JSON backup', 'pagenest-companion'),
             'importHelp' => __(
-                'Import keeps records private and reuses existing UUIDs. Review per-record results; it never publishes a record.',
+                'Complete backups are checked locally and restored in batches. Keep this page visible. If interrupted, select the same backup to retry. Existing UUIDs are reused; imported records remain private.',
+                'pagenest-companion',
+            ),
+            'importChecking' => __(
+                'Checking the complete backup before importing…',
+                'pagenest-companion',
+            ),
+            'importInvalid' => __(
+                'The backup must be a complete schema-1 JSON file with a notes array.',
+                'pagenest-companion',
+            ),
+            'importTooLarge' => __(
+                'One record exceeds the 5 MB import request limit.',
+                'pagenest-companion',
+            ),
+            'importProgress' => __('Processed %1$s records; %2$s failed.', 'pagenest-companion'),
+            'importComplete' => __(
+                'Import finished: processed %1$s records; %2$s failed. Reload records to review.',
+                'pagenest-companion',
+            ),
+            'importInterrupted' => __(
+                'Import stopped: confirmed %1$s records; %2$s failed. Choose the same backup to retry; existing UUIDs are reused.',
                 'pagenest-companion',
             ),
             'imported' => __(

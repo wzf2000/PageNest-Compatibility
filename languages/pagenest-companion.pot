@@ -223,6 +223,10 @@ msgstr ""
 msgid "Checking public image availability…"
 msgstr ""
 
+#: modules/reading/bootstrap.php:517
+msgid "Checking the complete backup before importing…"
+msgstr ""
+
 #: modules/series-settings.php:187
 msgid "Choose a page…"
 msgstr ""
@@ -259,7 +263,7 @@ msgstr ""
 msgid "Choose up to 100 articles."
 msgstr ""
 
-#: modules/paragraph-comments.php:874
+#: modules/paragraph-comments.php:885
 msgid "Choose up to 200 records."
 msgstr ""
 
@@ -295,7 +299,7 @@ msgstr ""
 msgid "Comments and notes"
 msgstr ""
 
-#: modules/paragraph-comments.php:777
+#: modules/paragraph-comments.php:788
 msgid "Comments are temporarily unavailable. Try again later."
 msgstr ""
 
@@ -321,6 +325,10 @@ msgstr ""
 
 #: modules/privacy.php:15 modules/privacy.php:218
 msgid "Companion social connections"
+msgstr ""
+
+#: modules/reading/bootstrap.php:513
+msgid "Complete backups are checked locally and restored in batches. Keep this page visible. If interrupted, select the same backup to retry. Existing UUIDs are reused; imported records remain private."
 msgstr ""
 
 #: modules/services/turnstile.php:157
@@ -451,7 +459,7 @@ msgstr ""
 msgid "Enable content guide"
 msgstr ""
 
-#: modules/reading/bootstrap.php:522
+#: modules/reading/bootstrap.php:543
 msgid "Enable device memory in My reading first."
 msgstr ""
 
@@ -564,12 +572,18 @@ msgstr ""
 msgid "Import a JSON backup"
 msgstr ""
 
-#: modules/reading/bootstrap.php:513
-msgid "Import keeps records private and reuses existing UUIDs. Review per-record results; it never publishes a record."
+#: modules/reading/bootstrap.php:530
+#, php-format
+msgid "Import finished: processed %1$s records; %2$s failed. Reload records to review."
 msgstr ""
 
-#: modules/reading/bootstrap.php:517
+#: modules/reading/bootstrap.php:538
 msgid "Import processed. Reload records to review the results."
+msgstr ""
+
+#: modules/reading/bootstrap.php:534
+#, php-format
+msgid "Import stopped: confirmed %1$s records; %2$s failed. Choose the same backup to retry; existing UUIDs are reused."
 msgstr ""
 
 #: modules/diagnostics.php:67
@@ -596,7 +610,7 @@ msgstr ""
 msgid "Load more"
 msgstr ""
 
-#: modules/paragraph-comments.php:1221
+#: modules/paragraph-comments.php:1232
 msgid "Load more comments"
 msgstr ""
 
@@ -836,6 +850,10 @@ msgstr ""
 msgid "On this device"
 msgstr ""
 
+#: modules/reading/bootstrap.php:525
+msgid "One record exceeds the 5 MB import request limit."
+msgstr ""
+
 #: modules/diagnostics.php:33
 msgid "Only public, unprotected and discoverable entries are returned."
 msgstr ""
@@ -950,6 +968,11 @@ msgstr ""
 
 #: modules/reading/bootstrap.php:485
 msgid "Private notes"
+msgstr ""
+
+#: modules/reading/bootstrap.php:529
+#, php-format
+msgid "Processed %1$s records; %2$s failed."
 msgstr ""
 
 #: modules/privacy.php:204
@@ -1101,7 +1124,7 @@ msgstr ""
 msgid "Save this page, with a result for each attachment"
 msgstr ""
 
-#: modules/reading/bootstrap.php:521
+#: modules/reading/bootstrap.php:542
 msgid "Saved for later on this device."
 msgstr ""
 
@@ -1305,6 +1328,10 @@ msgstr ""
 msgid "The atomic save exceeded its locking budget. No chapter orders were saved."
 msgstr ""
 
+#: modules/reading/bootstrap.php:521
+msgid "The backup must be a complete schema-1 JSON file with a notes array."
+msgstr ""
+
 #: modules/series-maintenance.php:444
 msgid "The complete editable series is unavailable within this view. Only accessible chapters are shown; their positions are relative to this subset. No orders can be saved."
 msgstr ""
@@ -1491,7 +1518,7 @@ msgstr ""
 msgid "You cannot maintain this series."
 msgstr ""
 
-#: modules/paragraph-comments.php:787 modules/paragraph-comments.php:903
+#: modules/paragraph-comments.php:798 modules/paragraph-comments.php:914
 msgid "You cannot read this article."
 msgstr ""
 

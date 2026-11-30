@@ -268,6 +268,106 @@
       renderDevice();
     });
   });
+  // Split only the schema-1 notes array. Native JSON.parse validates each value and
+  // the complete outer object; no record is retained between file passes.
+  async function scanBackup(file, visit, check) {
+    const decoder = new TextDecoder('utf-8', { fatal: true });
+    let shell = '',
+      value = '',
+      key = '',
+      keyToken = '',
+      previous = '',
+      depth = 0,
+      quoted = false,
+      escaped = false,
+      keyQuoted = false,
+      inNotes = false,
+      found = false,
+      afterComma = false,
+      count = 0;
+    const accept = async () => {
+      const note = JSON.parse(value);
+      value = '';
+      // Account for the actual compact REST envelope, including UTF-8 expansion.
+      if (new TextEncoder().encode(JSON.stringify({ schema: 1, notes: [note] })).length > 5000000)
+        throw Error(t.importTooLarge);
+      check();
+      await visit(note, ++count);
+    };
+    for (let offset = 0; offset < file.size; offset += 65536) {
+      check();
+      const end = Math.min(offset + 65536, file.size);
+      const chunk = decoder.decode(await file.slice(offset, end).arrayBuffer(), {
+        stream: end < file.size,
+      });
+      check();
+      for (const char of chunk) {
+        if (inNotes && !quoted && depth === 2 && (char === ',' || char === ']')) {
+          if (/[^ \t\r\n]/.test(value)) await accept();
+          else if (char === ',' || afterComma) throw Error(t.importInvalid);
+          if (char === ',') {
+            afterComma = true;
+            continue;
+          }
+          inNotes = false;
+          depth--;
+          shell += ']';
+          previous = ']';
+          continue;
+        }
+        if (inNotes) {
+          value += char;
+          if (value.length > 5000000) throw Error(t.importTooLarge);
+          if (!/[ \t\r\n]/.test(char)) afterComma = false;
+        } else {
+          shell += char;
+          if (shell.length > 5000000) throw Error(t.importInvalid);
+        }
+        if (quoted) {
+          if (keyQuoted) keyToken += char;
+          if (escaped) escaped = false;
+          else if (char === '\\') escaped = true;
+          else if (char === '"') {
+            quoted = false;
+            if (keyQuoted) {
+              key = JSON.parse(keyToken);
+              keyQuoted = false;
+            }
+          }
+          continue;
+        }
+        if (char === '"') {
+          quoted = true;
+          if (!inNotes && depth === 1 && (previous === '{' || previous === ',')) {
+            keyQuoted = true;
+            keyToken = '"';
+          }
+        } else if (char === '{' || char === '[') {
+          if (char === '[' && depth === 1 && key === 'notes' && previous === ':') {
+            if (found) throw Error(t.importInvalid);
+            found = inNotes = true;
+            afterComma = false;
+            key = '';
+          }
+          depth++;
+        } else if (char === '}' || char === ']') depth--;
+        if (!/[ \t\r\n]/.test(char)) previous = char;
+      }
+    }
+    check();
+    const backup = JSON.parse(shell);
+    if (
+      inNotes ||
+      !found ||
+      !backup ||
+      Array.isArray(backup) ||
+      backup.schema !== 1 ||
+      !Array.isArray(backup.notes) ||
+      backup.notes.length !== 0
+    )
+      throw Error(t.importInvalid);
+    return count;
+  }
   const centers = [];
   document.querySelectorAll('[data-pn-records]').forEach((view) => {
     let generation = 0,
@@ -305,6 +405,7 @@
       controllers.forEach((controller) => controller.abort());
       controllers.clear();
       results.replaceChildren();
+      view.querySelector('[data-pn-import-failures]')?.replaceChildren();
       more.hidden = true;
       cursor = null;
       loaded = false;
@@ -564,26 +665,85 @@
     file.type = 'file';
     file.accept = 'application/json,.json';
     file.setAttribute('aria-label', t.import);
+    const importFailures = node('div');
+    importFailures.dataset.pnImportFailures = '';
+    status.after(importFailures);
+    let importing = false;
     file.addEventListener('change', async () => {
+      if (importing) return;
       const selected = file.files[0],
         turn = generation;
-      if (!selected || selected.size > 5000000) {
-        status.textContent = t.error;
-        return;
-      }
-      try {
-        const body = JSON.parse(await selected.text());
-        if (turn !== generation) return;
-        const data = await api('import', 'POST', body);
-        if (turn !== generation) return;
-        status.textContent = t.imported;
-        data.forEach((item) => {
-          if (item.error) status.append(node('p', String(item.error)));
+      if (!selected) return;
+      importing = true;
+      file.disabled = true;
+      let confirmed = 0,
+        failed = 0,
+        batch = [],
+        bytes = 0;
+      const check = () => {
+        if (turn !== generation || document.hidden) throw Object.assign(Error(), { stale: true });
+      };
+      const progress = (message) => {
+        status.textContent = message
+          .replace('%1$s', String(confirmed))
+          .replace('%2$s', String(failed));
+      };
+      const flush = async () => {
+        check();
+        if (!batch.length) return;
+        const size = batch.length;
+        const data = await api('import', 'POST', { schema: 1, notes: batch });
+        check();
+        if (
+          !Array.isArray(data) ||
+          data.length !== size ||
+          data.some((item) => !item || typeof item !== 'object')
+        )
+          throw Error(t.error);
+        confirmed += size;
+        batch = [];
+        bytes = 0;
+        progress(t.importProgress);
+        data.forEach((item, index) => {
+          if (item.error) {
+            failed++;
+            failures.append(node('p', confirmed - size + index + 1 + ': ' + String(item.error)));
+          }
         });
+        progress(t.importProgress);
+      };
+      importFailures.replaceChildren();
+      const failures = importFailures;
+      try {
+        status.textContent = t.importChecking;
+        // First pass validates the entire file, including a malformed final record,
+        // before the second pass can make the first write.
+        await scanBackup(selected, () => {}, check);
+        check();
+        await scanBackup(
+          selected,
+          async (note) => {
+            const length = new TextEncoder().encode(JSON.stringify(note)).length;
+            if (batch.length && (batch.length >= 50 || bytes + length + batch.length + 24 > 262144))
+              await flush();
+            batch.push(note);
+            bytes += length;
+          },
+          check,
+        );
+        await flush();
+        progress(t.importComplete);
       } catch (error) {
-        if (!error.stale) status.textContent = error.message || t.error;
+        if (!error.stale) {
+          progress(t.importInterrupted);
+          if (error.message) status.append(node('span', ' ' + error.message));
+        }
       } finally {
+        batch = [];
+        if (turn !== generation) failures.replaceChildren();
         file.value = '';
+        file.disabled = false;
+        importing = false;
       }
     });
     backup.append(
