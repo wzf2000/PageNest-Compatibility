@@ -486,6 +486,102 @@ test('device controls retain focus and provide consent and removal feedback', as
   ).toEqual({ enabled: false, items: [] });
 });
 
+test('device refresh keeps keyboard order and follows the nearest visible removal', async ({
+  page,
+}) => {
+  await fixture(page, 390);
+  await page.route('**/resolve', (route) =>
+    route.fulfill({
+      json: {
+        items: [2, 3, 4, 5].map((id) => ({
+          id,
+          title: 'Article ' + id,
+          url: locationUrl('/article/' + id),
+          headings: [],
+        })),
+      },
+    }),
+  );
+  await page.evaluate(() => {
+    const items = [2, 3, 4, 5].map((id) => ({ id, time: id, later: id !== 4 }));
+    localStorage.setItem('pagenest.reading.v1', JSON.stringify({ enabled: true, items }));
+    window.dispatchEvent(new StorageEvent('storage', { key: 'pagenest.reading.v1' }));
+  });
+  await page.getByRole('tab', { name: text.later, exact: true }).click();
+  const remove = (id) => page.getByRole('button', { name: 'Remove: Article ' + id });
+  await expect(remove(5)).toBeVisible();
+  await page.getByLabel(text.consent).focus();
+  await page.keyboard.press('Tab');
+  await expect(page.getByRole('link', { name: 'Article 2' })).toBeFocused();
+  await page.keyboard.press('Tab');
+  await expect(remove(2)).toBeFocused();
+  await remove(3).click();
+  await expect(remove(5)).toBeFocused();
+  await page.keyboard.press('Enter');
+  await expect(remove(2)).toBeFocused();
+  await page.keyboard.press('Enter');
+  await expect(page.getByLabel(text.consent)).toBeFocused();
+  await page.getByRole('tab', { name: text.recent, exact: true }).click();
+  await expect(remove(4)).toBeVisible();
+});
+
+test('device refresh respects focus changes while a lookup is pending and after retry', async ({
+  page,
+}) => {
+  await fixture(page, 390);
+  const toggle = page.getByLabel(text.consent);
+  await toggle.check();
+  const link = page.getByRole('link', { name: 'Public article' });
+  await link.focus();
+  const refresh = () => page.evaluate(() => window.dispatchEvent(new StorageEvent('storage')));
+  await refresh();
+  await expect(link).toBeFocused();
+  let release;
+  const wait = new Promise((resolve) => {
+    release = resolve;
+  });
+  await page.route(
+    '**/resolve',
+    async (route) => {
+      await wait;
+      await route.fulfill({ status: 503, json: {} });
+    },
+    { times: 1 },
+  );
+  await refresh();
+  await toggle.focus();
+  release();
+  const retry = page.getByRole('button', { name: text.retry, exact: true });
+  await expect(retry).toBeVisible();
+  await expect(toggle).toBeFocused();
+  await retry.click();
+  await expect(link).toBeFocused();
+
+  // A second refresh must preserve the target even if the first lookup fails later.
+  let finishFirst;
+  const first = new Promise((resolve) => {
+    finishFirst = resolve;
+  });
+  await page.route(
+    '**/resolve',
+    async (route) => {
+      await first;
+      await route.fulfill({ status: 503, json: {} });
+    },
+    { times: 1 },
+  );
+  const started = page.waitForRequest('**/resolve');
+  await refresh();
+  await started;
+  await refresh();
+  await expect(link).toBeFocused();
+  const failed = page.waitForResponse((response) => response.status() === 503);
+  finishFirst();
+  await failed;
+  await expect(link).toBeFocused();
+  await expect(retry).toHaveCount(0);
+});
+
 test('damaged dates are removed and multiple centers initialize with one public resolve', async ({
   page,
 }) => {

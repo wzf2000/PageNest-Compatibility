@@ -99,7 +99,7 @@ add_shortcode('pagenest_my_reading', 'pagenest_reading_markup');
 function pagenest_reading_header_entry(): void
 {
     if (pagenest_reading_enabled()) {
-        echo '<button type="button" data-pn-open-reading hidden>' .
+        echo '<button type="button" tabindex="0" data-pn-open-reading hidden>' .
             esc_html__('My reading', 'pagenest-companion') .
             '</button>';
     }
@@ -120,7 +120,7 @@ add_action('wp_footer', static function () {
     }
     echo '<dialog class="pn-reading-dialog" aria-labelledby="pn-reading-dialog-title"><div class="pn-reading-dialog-toolbar"><h2 id="pn-reading-dialog-title">' .
         esc_html__('My reading', 'pagenest-companion') .
-        '</h2><button type="button" data-pn-close-reading>' .
+        '</h2><button type="button" tabindex="0" data-pn-close-reading>' .
         esc_html__('Close', 'pagenest-companion') .
         '</button></div>' .
         pagenest_reading_markup() .
@@ -156,7 +156,7 @@ add_filter(
             return $html;
         }
         return $html .
-            '<div class="pn-reading-article" data-pagenest-generated><button type="button" data-pn-save-later hidden>' .
+            '<div class="pn-reading-article" data-pagenest-generated><button type="button" tabindex="0" data-pn-save-later hidden>' .
             esc_html__('Read later on this device', 'pagenest-companion') .
             '</button><span data-pn-later-status role="status"></span></div>';
     },

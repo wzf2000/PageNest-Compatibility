@@ -6,6 +6,9 @@
   const t = cfg.text;
   const node = (tag, text, cls) => {
     const element = document.createElement(tag);
+    // WebKit can skip native controls on Tab and focus their panel on click.
+    // The tab list sets its own active tab after creating the buttons.
+    if (['a', 'button', 'input', 'select'].includes(tag)) element.tabIndex = 0;
     if (text !== undefined) element.textContent = text;
     if (cls) element.className = cls;
     return element;
@@ -104,14 +107,14 @@
   );
   const deviceViews = [...document.querySelectorAll('[data-pn-device]')];
   let deviceMessage = '';
-  async function renderDevice() {
+  async function renderDevice(nextFocus) {
     const generation = ++resolving;
-    const restore = new Map();
+    const focused = document.activeElement;
+    const focusedView = deviceViews.find((view) => view.contains(focused));
+    const focusKey = nextFocus || focused?.dataset?.pnFocus;
+    const findControl = (root) => root.querySelector(`[data-pn-focus="${CSS.escape(focusKey)}"]`);
     deviceViews.forEach((view) => {
-      const focused = view.contains(document.activeElement) ? document.activeElement : null;
-      const focusKey = focused?.dataset.pnFocus;
       const managementOpen = view.querySelector('.pn-reading-management')?.open;
-      if (focusKey) restore.set(view, focusKey);
       view.replaceChildren();
       const label = node('label', undefined, 'pn-reading-consent'),
         toggle = node('input');
@@ -162,18 +165,22 @@
       }
       if (device.enabled && !device.items.length)
         content.append(node('p', t.empty, 'pn-reading-empty'));
-      if (focusKey) {
-        const replacement = view.querySelector(`[data-pn-focus="${focusKey}"]`);
-        if (replacement) replacement.focus({ preventScroll: true });
-        else if (!device.items.length) toggle.focus({ preventScroll: true });
+      let loading;
+      if (device.enabled && device.items.length) {
+        loading = node('p', t.loading);
+        loading.setAttribute('role', 'status');
+        content.append(loading);
       }
+      if (view !== focusedView || !focusKey) return;
+      const replacement = findControl(view);
+      if (!replacement && loading) {
+        // Carry the target across another refresh, but let the reader move away while waiting.
+        loading.dataset.pnFocus = focusKey;
+        loading.tabIndex = -1;
+      }
+      (replacement || loading || toggle).focus({ preventScroll: true });
     });
     if (!device.enabled || !device.items.length) return;
-    deviceViews.forEach((view) => {
-      const message = node('p', t.loading);
-      message.setAttribute('role', 'status');
-      view.querySelector('[data-pn-device-list]').replaceChildren(message);
-    });
     try {
       const response = await fetch(safeUrl(cfg.resolve), {
         method: 'POST',
@@ -194,6 +201,7 @@
       }
       deviceViews.forEach((view) => {
         const content = view.querySelector('[data-pn-device-list]');
+        const restore = content.contains(document.activeElement);
         content.replaceChildren();
         const later = view.closest('.pn-reading')?.dataset.pnView === 'later';
         const items = device.items.filter((item) => !later || item.later);
@@ -222,10 +230,12 @@
           date.dateTime = new Date(item.time).toISOString();
           body.append(link, date);
           const remove = button(t.remove, () => {
+            const neighbor = items[index + 1] || items[index - 1];
             deviceGeneration++;
             device.items = device.items.filter((saved) => saved.id !== item.id);
             persist();
-            renderDevice();
+            const target = neighbor ? 'remove-' + neighbor.id : 'consent';
+            renderDevice(document.activeElement === remove ? target : undefined);
           });
           remove.dataset.pnFocus = 'remove-' + item.id;
           remove.setAttribute('aria-label', t.remove + ': ' + current.title);
@@ -233,11 +243,8 @@
           list.append(li);
         });
         content.append(items.length ? list : node('p', t.empty, 'pn-reading-empty'));
-        if (restore.has(view) && document.activeElement === document.body && !view.hidden) {
-          (content.querySelector('a') || view.querySelector('input'))?.focus({
-            preventScroll: true,
-          });
-        }
+        if (restore)
+          (findControl(content) || content.querySelector('a') || view.querySelector('input')).focus();
       });
     } catch {
       if (generation === resolving)
@@ -246,9 +253,10 @@
           message.setAttribute('role', 'status');
           const retry = button(t.retry, () => renderDevice());
           retry.dataset.pnFocus = 'retry';
-          view.querySelector('[data-pn-device-list]').replaceChildren(message, retry);
-          if (restore.has(view) && document.activeElement === document.body && !view.hidden)
-            retry.focus({ preventScroll: true });
+          const content = view.querySelector('[data-pn-device-list]');
+          const restore = content.contains(document.activeElement);
+          content.replaceChildren(message, retry);
+          if (restore) retry.focus();
         });
     }
   }

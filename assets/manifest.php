@@ -1,7 +1,7 @@
 <?php
 return [
-    'reading_js' => 'reading-center-b7f9fe9efebf.js',
-    'reading_local_js' => 'reading-center-805d9886faf9.js',
+    'reading_js' => 'reading-center-9b408bc8b432.js',
+    'reading_local_js' => 'reading-center-388d40f574cf.js',
     'admin_design_css' => 'admin-design-0077e7a9cef5.css',
     'admin_design_js' => 'admin-design-5c4a1f66b46d.js',
     'performance_admin_css' => 'performance-admin-0e369a5354bc.css',

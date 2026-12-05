@@ -275,6 +275,6 @@ WordPress 原生导出与擦除在可选开关关闭后仍登记；只处理本�
 
 主题交互通过版本 1 的 `pagenest-reader-preferences-ready/request/change/apply/applied` 事件，细节见 PageNest 1.8.0 扩展说明。只有 `source:user` 的 `change` 按 `changed` 字段上传；远程应用不写本机偏好或触发上传。主题没有协议时保留撤回，不声称应用成功。主要前端契约不依赖兄弟仓库；使用显式最小协议替身，指定兼容主题时再运行真实主题集成。`tests/reading-sync-wordpress.php` 仅允许在 `PAGENEST_READING_SYNC_TEST_LAB=true` 的可丢弃 WordPress 环境运行。
 
-工具登记项可用 `device_scene` 指定 `mobile`、`desktop` 或 `both`。公开目录按已授权入口提供场景筛选，两端适用的入口匹配两个选项。首次打开时按 767px 断点切换手机或电脑常用，主动选择后沿用当前标签页的选择。“全部设备”和重置均可查看完整目录。工具宿主将场景和可选的 `device_layout`（小写字母开头，限 48 个小写字母、数字或连字符）投射为 `data-tool-scene` 和 `data-tool-layout`，供界面样式使用。 可选的纯文本 `device_scene_label` 用于在工具前显示一行场景说明。
+工具登记项可用 `device_scene` 指定 `mobile`、`desktop` 或 `both`。公开目录按已授权入口提供场景筛选，两端适用的入口匹配两个选项。首次打开时按 767px 断点切换手机或电脑常用，主动选择后沿用当前标签页的选择。“全部设备” 和重置均可查看完整目录。工具宿主将场景和可选的 `device_layout`（小写字母开头，限 48 个小写字母、数字或连字符）投射为 `data-tool-scene` 和 `data-tool-layout`，供界面样式使用。 可选的纯文本 `device_scene_label` 用于在工具前显示一行场景说明。
 
 工具登记可选 `discovery_rank`（1–9999 的整数，较小值优先，0 或缺省不参与精选）。目录从已授权、符合当前设备条件的原始卡片中取前四张，同分保持原次序；默认分类内也按精选排名排列，未排名条目排在最后。资源页可给各节配置 `device_order`，用 `mobile`、`desktop` 的 1–9999 整数指定分类在相应设备上的顺序。同分及未指定的分类保留源文相对顺序，未指定排最后。启用后分类内始终沿用源文顺序，全部设备与无 JavaScript 视图保留原分类次序。输入关键词或选择分类后，精选回到原分类展示。 精选可选用 `discovery_blurb` 提供至多 120 个字符的单行纯文本用途，普通目录保留原说明。
