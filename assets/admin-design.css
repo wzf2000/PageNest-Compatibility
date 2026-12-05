@@ -194,7 +194,7 @@
   min-height: 44px;
   max-width: 100%;
   color: var(--pn-ink);
-  background: #fff;
+  background-color: #fff;
   padding: 8px 12px;
 }
 .pn-admin

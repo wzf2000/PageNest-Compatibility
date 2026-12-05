@@ -125,6 +125,7 @@ dialog?.addEventListener('close', () => {
   const candidates = [
     dialogOpener,
     dialogOpener?.closest('details')?.querySelector('summary'),
+    dialogOpener?.closest('#wp-admin-bar-my-account')?.querySelector(':scope > .ab-item'),
     document.querySelector('.pagenest-menu-toggle'),
   ];
   const target = candidates.find((element) => {

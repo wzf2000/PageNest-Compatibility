@@ -380,6 +380,31 @@ for (const width of [1440, 390]) {
   });
 }
 
+test('reading returns to the WordPress account link when its submenu closes', async ({ page }) => {
+  await fixture(
+    page,
+    1280,
+    `<div id="wp-admin-bar-my-account">
+      <a class="ab-item" href="/profile">Account</a>
+      <div class="ab-sub-wrapper"><button data-pn-open-reading hidden>My reading</button></div>
+    </div>
+    <dialog class="pn-reading-dialog">
+      <div class="pn-reading-dialog-toolbar"><button data-pn-close-reading>Close</button></div>
+    </dialog>`,
+  );
+  const account = page.getByRole('link', { name: 'Account' });
+  const opener = page.locator('[data-pn-open-reading]');
+  await opener.click();
+  await page.locator('[data-pn-close-reading]').click();
+  await expect(opener).toBeFocused();
+  await opener.click();
+  await page.locator('.ab-sub-wrapper').evaluate((menu) => {
+    menu.hidden = true;
+  });
+  await page.locator('[data-pn-close-reading]').click();
+  await expect(account).toBeFocused();
+});
+
 test('mobile dialog keeps close reachable and returns focus', async ({ page }) => {
   await fixture(
     page,

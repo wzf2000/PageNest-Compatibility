@@ -58,7 +58,13 @@ const nativeFormStyles = `
   body, input, select, textarea { font: 14px Arial, sans-serif; }
   input[type=text], input[type=search], select, textarea { border: 1px solid #949494; border-radius: 2px; }
   input[type=text], input[type=search] { padding: 0 12px; min-height: 40px; }
-  .wp-core-ui select { font-size: 14px; line-height: 2.71428571; padding: 0 24px 0 12px; min-height: 40px; }
+  .wp-core-ui select {
+    font-size: 14px; line-height: 2.71428571; padding: 0 24px 0 12px; min-height: 40px;
+    -webkit-appearance: none;
+    background: #fff url('data:image/svg+xml;charset=US-ASCII,%3Csvg%20width%3D%2220%22%20height%3D%2220%22%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%3E%3Cpath%20d%3D%22M5%206l5%205%205-5%202%201-7%207-7-7%202-1z%22%20fill%3D%22%231e1e1e%22%2F%3E%3C%2Fsvg%3E') no-repeat right 8px top 55%;
+    background-size: 16px 16px;
+  }
+  .wp-core-ui select[multiple] { background-image: none; }
   input[type=search] { -webkit-appearance: textfield; }
   @media screen and (max-width: 782px) {
     input[type=text], input[type=search], textarea { font-size: 16px; }
@@ -91,7 +97,14 @@ for (const width of [1440, 390]) {
         radius: getComputedStyle(node).borderRadius,
       })),
     );
+    const arrow = await page
+      .locator('#outside-select')
+      .evaluate((node) => getComputedStyle(node).backgroundImage);
+    expect(arrow).not.toBe('none');
     await page.addStyleTag({ path: path.join(__dirname, '../assets/admin-design.css') });
+    await expect(page.getByLabel('Target group')).toHaveCSS('background-image', arrow);
+    await expect(page.getByLabel('Module status')).toHaveCSS('background-image', arrow);
+    await expect(page.getByLabel('Multiple options')).toHaveCSS('background-image', 'none');
     for (const control of await page
       .locator(
         '.pn-admin input:not([type=checkbox]), .pn-admin select:not([multiple]), .pn-admin .button',

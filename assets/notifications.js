@@ -359,10 +359,14 @@
     };
     if (typeof ResizeObserver === 'function') new ResizeObserver(scrollGap).observe(toolbar);
     window.addEventListener('resize', scrollGap);
-    document.querySelectorAll('[data-pn-open-notifications]').forEach((open) => {
+    openButtons.forEach((open) => {
       open.hidden = false;
       open.addEventListener('click', () => {
-        if (!dialog.open) dialog.showModal();
+        if (!dialog.open) {
+          // WebKit can leave focus on the page after a click. Give the native dialog a return target.
+          open.focus({ preventScroll: true });
+          dialog.showModal();
+        }
         scrollGap();
         state?.fetchPage();
       });
