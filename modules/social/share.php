@@ -1,24 +1,24 @@
 <?php
 defined('ABSPATH') || exit();
+function pagenest_social_share_enabled($config): bool
+{
+    return pagenest_social_active() &&
+        ($config['enabled'] ?? false) === true &&
+        is_singular(['post', 'page']) &&
+        (is_page() ? ($config['pages'] ?? false) === true : ($config['posts'] ?? true) === true);
+}
+
 function pagenest_social_share($content)
 {
     $config = pagenest_social_config()['share'] ?? [];
     if (
-        !pagenest_social_active() ||
-        ($config['enabled'] ?? false) !== true ||
-        !is_singular(['post', 'page']) ||
+        !pagenest_social_share_enabled($config) ||
         !in_the_loop() ||
         !is_main_query() ||
         is_feed() ||
         is_preview() ||
         post_password_required() ||
         !is_post_publicly_viewable(get_post())
-    ) {
-        return $content;
-    }
-    if (
-        (is_page() && ($config['pages'] ?? false) !== true) ||
-        (is_single() && ($config['posts'] ?? true) !== true)
     ) {
         return $content;
     }
@@ -98,21 +98,29 @@ function pagenest_social_share_assets()
     $base = plugin_dir_url(dirname(__DIR__, 2) . '/pagenest-compatibility.php');
     $manifest = require dirname(__DIR__, 2) . '/assets/manifest.php';
     $config = pagenest_social_config()['share'] ?? [];
-    wp_enqueue_script(
-        'pagenest-social-share',
-        $base . 'assets/' . $manifest['social_share_js'],
-        [],
-        null,
-        true,
-    );
+    $encoder = null;
+    $dependencies = [];
     if (
-        pagenest_social_active() &&
-        ($config['enabled'] ?? false) === true &&
-        is_singular(['post', 'page']) &&
+        pagenest_social_share_enabled($config) &&
         in_array('wechat', $config['providers'] ?? [], true)
     ) {
         $encoder = $base . 'assets/' . $manifest['social_qrcode_js'];
         wp_register_script('pagenest-social-qrcode', $encoder, [], null, true);
+        // Keep article sharing instant. Tool pages fetch the encoder only when sharing.
+        $tool =
+            is_page() && apply_filters('pagenest_tool_page', false, (int) get_queried_object_id());
+        if (!$tool) {
+            $dependencies[] = 'pagenest-social-qrcode';
+        }
+    }
+    wp_enqueue_script(
+        'pagenest-social-share',
+        $base . 'assets/' . $manifest['social_share_js'],
+        $dependencies,
+        null,
+        true,
+    );
+    if ($encoder !== null) {
         wp_add_inline_script(
             'pagenest-social-share',
             'window.PageNestSocialQrUrl=' . wp_json_encode($encoder, JSON_HEX_TAG) . ';',
