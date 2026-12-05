@@ -105,6 +105,11 @@ for (const width of [1440, 390]) {
     await expect(page.getByLabel('Target group')).toHaveCSS('background-image', arrow);
     await expect(page.getByLabel('Module status')).toHaveCSS('background-image', arrow);
     await expect(page.getByLabel('Multiple options')).toHaveCSS('background-image', 'none');
+    const group = page.getByLabel('Target group');
+    await expect(group).toHaveCSS('padding-right', '30px');
+    await group.evaluate((node) => node.setAttribute('dir', 'rtl'));
+    await expect(group).toHaveCSS('padding-left', '30px');
+    await group.evaluate((node) => node.removeAttribute('dir'));
     for (const control of await page
       .locator(
         '.pn-admin input:not([type=checkbox]), .pn-admin select:not([multiple]), .pn-admin .button',

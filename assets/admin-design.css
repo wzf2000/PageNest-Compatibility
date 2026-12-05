@@ -215,8 +215,8 @@
   min-height: 116px;
   resize: vertical;
 }
-.pn-admin select {
-  padding-right: 30px;
+.pn-admin select:not([multiple]) {
+  padding-inline-end: 30px;
 }
 .pn-admin-field {
   margin: 16px 0;

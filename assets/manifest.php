@@ -2,7 +2,7 @@
 return [
     'reading_js' => 'reading-center-78fdf2929409.js',
     'reading_local_js' => 'reading-center-8e2fa0c09333.js',
-    'admin_design_css' => 'admin-design-f7e42e6e6dad.css',
+    'admin_design_css' => 'admin-design-8288cfeb5f3e.css',
     'admin_design_js' => 'admin-design-5c4a1f66b46d.js',
     'performance_admin_css' => 'performance-admin-0e369a5354bc.css',
     'performance_admin_js' => 'performance-admin-0c53c5bb08e7.js',
