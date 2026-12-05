@@ -35,11 +35,42 @@
     true,
   );
 
-  const generate = (dialog) => {
+  const encoderUrl = window.PageNestSocialQrUrl;
+  let encoderRequest;
+  const loadEncoder = () => {
+    if (encoderRequest) return encoderRequest;
+    // Older pages and extensions may have already loaded the registered WordPress script.
+    if (
+      (!encoderUrl || document.getElementById('pagenest-social-qrcode-js')) &&
+      typeof window.qrcode === 'function'
+    )
+      return window.qrcode;
+    if (typeof encoderUrl !== 'string' || !encoderUrl) throw new Error('Missing QR encoder URL');
+    const script = document.createElement('script');
+    encoderRequest = new Promise((resolve, reject) => {
+      script.src = encoderUrl;
+      script.onload = () => {
+        if (typeof window.qrcode === 'function') resolve(window.qrcode);
+        else reject(new Error('QR encoder unavailable'));
+      };
+      script.onerror = reject;
+      document.head.append(script);
+    }).catch((error) => {
+      script.remove();
+      encoderRequest = undefined;
+      throw error;
+    });
+    return encoderRequest;
+  };
+
+  const generate = async (dialog) => {
     const element = dialog.querySelector('[data-pagenest-social-qr]');
-    if (!element || element.childNodes.length) return;
+    if (!element || element.querySelector('canvas') || element.hasAttribute('aria-busy')) return;
+    element.setAttribute('aria-busy', 'true');
+    element.textContent = '正在生成二维码…';
     try {
-      const code = qrcode(0, 'M');
+      const encode = await loadEncoder();
+      const code = encode(0, 'M');
       code.addData(element.dataset.pagenestSocialQr, 'Byte');
       code.make();
       const canvas = document.createElement('canvas');
@@ -58,9 +89,11 @@
             context.fillRect((column + 4) * cell, (row + 4) * cell, cell, cell);
         }
       }
-      element.append(canvas);
+      element.replaceChildren(canvas);
     } catch {
-      element.textContent = '二维码暂时无法显示，请复制下方文章链接。';
+      element.textContent = '二维码暂时无法显示。可复制下方链接，或重新打开分享重试。';
+    } finally {
+      element.removeAttribute('aria-busy');
     }
   };
   const nativeAdapter = {
@@ -104,7 +137,6 @@
     const dialog = id && document.getElementById(id);
     if (!dialog?.matches('dialog.pagenest-social-qr') || active) return false;
     if (typeof dialog.showModal !== 'function' && adapter === nativeAdapter) return false;
-    generate(dialog);
     const record = { dialog, trigger, adapter };
     active = record;
     trigger.setAttribute('aria-expanded', 'true');
@@ -121,6 +153,7 @@
       active = null;
       return false;
     }
+    generate(dialog);
     return true;
   };
   document.addEventListener('click', (event) => {

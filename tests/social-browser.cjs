@@ -3,6 +3,48 @@ const path = require('node:path');
 const assert = require('node:assert/strict');
 const { execFileSync } = require('node:child_process');
 const { chromium } = require('@playwright/test');
+
+async function checkDeferredShare(page, expectedCanvas) {
+  let attempts = 0;
+  let release;
+  const pending = new Promise((resolve) => {
+    release = resolve;
+  });
+  await page.route('https://example.test/encoder.js', async (route) => {
+    attempts++;
+    if (attempts === 1) return route.abort();
+    await pending;
+    return route.fulfill({
+      contentType: 'application/javascript',
+      path: path.join(__dirname, '../assets/social-qrcode.js'),
+    });
+  });
+  await page.evaluate(() => {
+    window.PageNestSocialQrUrl = 'https://example.test/encoder.js';
+  });
+  await page.addScriptTag({ path: path.join(__dirname, '../assets/social-share.js') });
+  const trigger = page.getByRole('button', { name: '微信', exact: true });
+  const qr = page.locator('[data-pagenest-social-qr]');
+  const canvas = qr.locator('canvas');
+  assert.equal(attempts, 0);
+  await trigger.click();
+  await qr.getByText(/重新打开分享重试/).waitFor();
+  assert.equal(attempts, 1);
+  await page.keyboard.press('Escape');
+  await trigger.click();
+  await page.getByText('正在生成二维码…').waitFor();
+  await page.keyboard.press('Escape');
+  await trigger.click();
+  release();
+  await canvas.waitFor();
+  await page.keyboard.press('Escape');
+  await trigger.click();
+  assert.equal(await canvas.count(), 1);
+  assert.equal(await canvas.evaluate((el) => el.toDataURL()), expectedCanvas);
+  assert.equal(attempts, 2);
+  await page.keyboard.press('Escape');
+}
+
 (async () => {
   const browser = await chromium.launch({
     headless: true,
@@ -27,11 +69,13 @@ const { chromium } = require('@playwright/test');
       await page.setContent(
         `<style>body{margin:16px} ${css}</style><div class="pagenest-social-buttons"><a class="button" href="/start/qq">QQ 登录</a><a class="button" href="/start/sina">微博 登录</a><a class="button" href="/start/baidu">百度 登录</a></div><aside class="pagenest-social-share" aria-label="分享文章"><span>分享：</span><a href="https://connect.qq.com/widget/shareqq/index.html" rel="noopener noreferrer">QQ</a><a href="https://service.weibo.com/share/share.php" rel="noopener noreferrer">微博</a><a href="https://sns.qzone.qq.com/cgi-bin/qzshare/cgi_qzshare_onekey" rel="noopener noreferrer">QQ 空间</a><button type="button" data-pagenest-share-open="share-qr" aria-expanded="false">微信</button><dialog id="share-qr" class="pagenest-social-qr" aria-label="微信分享"><button type="button" data-pagenest-share-close>关闭</button><div data-pagenest-social-qr="https://example.test/reading/%E7%AB%A0%E8%8A%82/"></div><p>使用微信扫描二维码打开文章。</p><a href="https://example.test/reading/">文章链接</a></dialog></aside>`,
       );
+      const markup = await page.content();
       await page.addScriptTag({ path: path.join(__dirname, '../assets/social-qrcode.js') });
       await page.addScriptTag({ path: path.join(__dirname, '../assets/social-share.js') });
       await page.getByText('微信', { exact: true }).click();
       assert.equal(await page.locator('dialog').evaluate((el) => el.open), true);
       assert.equal(await page.getByRole('img', { name: '文章链接二维码' }).count(), 1);
+      const expectedCanvas = await page.locator('canvas').evaluate((el) => el.toDataURL());
       assert.equal(
         await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth),
         true,
@@ -45,6 +89,10 @@ const { chromium } = require('@playwright/test');
         true,
       );
       assert.equal(await page.locator('dialog').evaluate((el) => el.open), false);
+      const deferred = await browser.newPage({ viewport: { width, height: 900 } });
+      await deferred.setContent(markup);
+      await checkDeferredShare(deferred, expectedCanvas);
+      await deferred.close();
       await page.close();
     }
     if (process.env.PAGENEST_SOCIAL_SHARE_ONLY === '1') {

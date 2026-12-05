@@ -263,7 +263,7 @@ msgstr ""
 msgid "Choose up to 100 articles."
 msgstr ""
 
-#: modules/paragraph-comments.php:885
+#: modules/paragraph-comments.php:887
 msgid "Choose up to 200 records."
 msgstr ""
 
@@ -299,7 +299,7 @@ msgstr ""
 msgid "Comments and notes"
 msgstr ""
 
-#: modules/paragraph-comments.php:788
+#: modules/paragraph-comments.php:790
 msgid "Comments are temporarily unavailable. Try again later."
 msgstr ""
 
@@ -615,7 +615,7 @@ msgstr ""
 msgid "Load more"
 msgstr ""
 
-#: modules/paragraph-comments.php:1232
+#: modules/paragraph-comments.php:1234
 msgid "Load more comments"
 msgstr ""
 
@@ -1527,7 +1527,7 @@ msgstr ""
 msgid "You cannot maintain this series."
 msgstr ""
 
-#: modules/paragraph-comments.php:798 modules/paragraph-comments.php:914
+#: modules/paragraph-comments.php:800 modules/paragraph-comments.php:916
 msgid "You cannot read this article."
 msgstr ""
 

@@ -75,7 +75,7 @@ function pagenest_social_share($content)
                 esc_attr($id) .
                 '-title">分享到微信</p>' .
                 '<button type="button" data-pagenest-share-close aria-label="关闭微信分享">×</button></div>' .
-                '<div data-pagenest-social-qr="' .
+                '<div aria-live="polite" data-pagenest-social-qr="' .
                 esc_attr($url) .
                 '"></div>' .
                 '<p>使用微信扫一扫打开文章，再分享给朋友。</p>' .
@@ -98,29 +98,27 @@ function pagenest_social_share_assets()
     $base = plugin_dir_url(dirname(__DIR__, 2) . '/pagenest-compatibility.php');
     $manifest = require dirname(__DIR__, 2) . '/assets/manifest.php';
     $config = pagenest_social_config()['share'] ?? [];
-    $dependencies = [];
+    wp_enqueue_script(
+        'pagenest-social-share',
+        $base . 'assets/' . $manifest['social_share_js'],
+        [],
+        null,
+        true,
+    );
     if (
         pagenest_social_active() &&
         ($config['enabled'] ?? false) === true &&
         is_singular(['post', 'page']) &&
         in_array('wechat', $config['providers'] ?? [], true)
     ) {
-        wp_enqueue_script(
-            'pagenest-social-qrcode',
-            $base . 'assets/' . $manifest['social_qrcode_js'],
-            [],
-            null,
-            true,
+        $encoder = $base . 'assets/' . $manifest['social_qrcode_js'];
+        wp_register_script('pagenest-social-qrcode', $encoder, [], null, true);
+        wp_add_inline_script(
+            'pagenest-social-share',
+            'window.PageNestSocialQrUrl=' . wp_json_encode($encoder, JSON_HEX_TAG) . ';',
+            'before',
         );
-        $dependencies[] = 'pagenest-social-qrcode';
     }
-    wp_enqueue_script(
-        'pagenest-social-share',
-        $base . 'assets/' . $manifest['social_share_js'],
-        $dependencies,
-        null,
-        true,
-    );
 }
 
 function pagenest_social_ui_assets()
