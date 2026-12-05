@@ -1,7 +1,6 @@
 const { execFileSync } = require('node:child_process');
 const fs = require('node:fs');
 const path = require('node:path');
-const crypto = require('node:crypto');
 const prettier = require('prettier');
 const beautify = require('js-beautify').html;
 const root = path.resolve(__dirname, '..');
@@ -33,6 +32,7 @@ async function format() {
     (file) =>
       /\.(php|js|cjs|css|json|md|ya?ml)$/.test(file) &&
       !generated.test(file) &&
+      file !== 'assets/reading-center.js' &&
       !file.startsWith('assets/vendor/'),
   );
   const python = files.filter((file) => file.endsWith('.py'));
@@ -60,60 +60,7 @@ async function format() {
   if (!write && changed.length) throw new Error(`Run npm run format for:\n${changed.join('\n')}`);
   for (const file of python)
     run('python3', ['-m', 'black', '--workers', '1', ...(write ? [] : ['--check']), file]);
-  if (write && fs.existsSync(path.join(root, 'build-assets.py')))
-    run('python3', ['build-assets.py']);
-  if (!fs.existsSync(path.join(root, 'assets/manifest.php'))) {
-    console.log(`${web.length} web files checked; ${changed.length} formatting changes.`);
-    return;
-  }
-  const assets = path.join(root, 'assets');
-  const manifest = JSON.parse(
-    execFileSync(
-      'php',
-      ['-r', 'echo json_encode(include $argv[1]);', path.join(assets, 'manifest.php')],
-      { cwd: root },
-    ),
-  );
-  for (const [key, name] of Object.entries({
-    admin_design_css: 'admin-design.css',
-    admin_design_js: 'admin-design.js',
-    performance_admin_css: 'performance-admin.css',
-    performance_admin_js: 'performance-admin.js',
-    seo_editor_js: 'seo-editor.js',
-    seo_editor_css: 'seo-editor.css',
-    discovery_admin_js: 'discovery-admin.js',
-    notifications_js: 'notifications.js',
-    notifications_css: 'notifications.css',
-    reading_js: 'reading-center.js',
-    reading_css: 'reading-center.css',
-    guide_admin_js: 'guide-admin.js',
-    guide_css: 'guide.css',
-    comments_js: 'paragraph-comments.js',
-    comments_css: 'paragraph-comments.css',
-    likes_js: 'likes.js',
-    services_turnstile_js: 'services-turnstile.js',
-    social_qrcode_js: 'social-qrcode.js',
-    social_share_js: 'social-share.js',
-    social_ui_css: 'social-ui.css',
-    content_css: 'content.css',
-    content_js: 'content.js',
-    content_spacing_js: 'content-spacing.js',
-    media_js: 'media-compatibility.js',
-    media_css: 'media-compatibility.css',
-    pdf_viewer_css: 'pdf-viewer.css',
-    native_media_js: 'media-authoring.js',
-    media_editor_js: 'media-editor.js',
-    media_library_js: 'media-library.js',
-    media_library_css: 'media-library.css',
-    media_folders_js: 'media-folders.js',
-    media_folders_css: 'media-folders.css',
-  })) {
-    const content = fs.readFileSync(path.join(assets, name));
-    const hash = crypto.createHash('sha256').update(content).digest('hex').slice(0, 12);
-    const expected = `${path.parse(name).name}-${hash}${path.extname(name)}`;
-    if (manifest[key] !== expected || !content.equals(fs.readFileSync(path.join(assets, expected))))
-      throw new Error(`Rebuild assets: ${name}`);
-  }
+  run('python3', write ? ['build-assets.py'] : ['build-assets.py', '--check']);
   console.log(
     `${web.length} web files checked; ${changed.length} ${write ? 'formatted' : 'need formatting'}; generated assets verified.`,
   );

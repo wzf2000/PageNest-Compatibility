@@ -201,9 +201,11 @@ add_action('wp_enqueue_scripts', static function () {
     }
     $manifest = require dirname(__DIR__, 2) . '/assets/manifest.php';
     $base = dirname(__DIR__, 2) . '/pagenest-compatibility.php';
+    // Existing account records remain manageable after the site stops offering new sync.
+    $account = pagenest_account_reading_offered();
     wp_enqueue_script(
         'pagenest-reading-center',
-        plugins_url('assets/' . $manifest['reading_js'], $base),
+        plugins_url('assets/' . $manifest[$account ? 'reading_js' : 'reading_local_js'], $base),
         [],
         null,
         true,
@@ -216,9 +218,7 @@ add_action('wp_enqueue_scripts', static function () {
     );
     $post = is_singular('post') ? get_queried_object() : null;
     wp_localize_script('pagenest-reading-center', 'PageNestReading', [
-        'accountApi' => pagenest_account_reading_offered()
-            ? rest_url('pagenest/v1/reading/account')
-            : '',
+        'accountApi' => $account ? rest_url('pagenest/v1/reading/account') : '',
         'resolve' => rest_url('pagenest/v1/reading/resolve'),
         'api' => rest_url(pagenest_companion_config('paragraphs', 'rest_namespace') . '/'),
         'nonce' => is_user_logged_in() ? wp_create_nonce('wp_rest') : '',
@@ -231,7 +231,7 @@ add_action('wp_enqueue_scripts', static function () {
                 ]
                 : null,
         'sync' =>
-            pagenest_account_reading_offered() && is_user_logged_in()
+            $account && is_user_logged_in()
                 ? [
                     'actor' => hash_hmac('sha256', (string) get_current_user_id(), wp_salt('auth')),
                     'text' => [

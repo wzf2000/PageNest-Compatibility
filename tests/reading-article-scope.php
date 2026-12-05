@@ -3,6 +3,9 @@
 define('ABSPATH', __DIR__);
 $hooks = $localized = $enqueued = [];
 $enabled = $main = $loop = true;
+$accountEnabled = false;
+$userId = 0;
+$metadata = [];
 $singular = 'post';
 $post = $queried = (object) [
     'ID' => 1,
@@ -24,6 +27,9 @@ function add_shortcode($name, $callback)
 }
 function get_option($key, $default = false)
 {
+    if ($key === 'pagenest_companion_account_reading') {
+        return $GLOBALS['accountEnabled'] ? '1' : '0';
+    }
     return $key === 'pagenest_companion_reading' ? ($GLOBALS['enabled'] ? '1' : '0') : $default;
 }
 function is_multisite()
@@ -32,11 +38,23 @@ function is_multisite()
 }
 function get_current_user_id()
 {
-    return 0;
+    return $GLOBALS['userId'];
 }
 function is_user_logged_in()
 {
-    return false;
+    return get_current_user_id() > 0;
+}
+function metadata_exists($type, $id, $key)
+{
+    return $type === 'user' && isset($GLOBALS['metadata'][$id][$key]);
+}
+function wp_create_nonce($action)
+{
+    return 'fixture';
+}
+function wp_salt($scheme)
+{
+    return 'fixture';
 }
 function is_singular($types = [])
 {
@@ -104,7 +122,7 @@ function current_theme_supports($feature)
 }
 function wp_enqueue_script($handle, ...$args)
 {
-    $GLOBALS['enqueued'][] = $handle;
+    $GLOBALS['enqueued'][$handle] = $args[0];
 }
 function wp_enqueue_style(...$args) {}
 function wp_localize_script($handle, $name, $data)
@@ -127,7 +145,12 @@ function reading_output()
     foreach ($hooks['wp_footer'] as $callback) {
         $callback();
     }
-    return ['html' => $html, 'global' => ob_get_clean(), 'config' => $GLOBALS['localized']];
+    return [
+        'html' => $html,
+        'global' => ob_get_clean(),
+        'config' => $GLOBALS['localized'],
+        'script' => $GLOBALS['enqueued']['pagenest-reading-center'] ?? null,
+    ];
 }
 if (in_array('--fixture', $argv, true)) {
     if (in_array('page', $argv, true)) {
@@ -145,6 +168,31 @@ function check_scope($name, $condition)
     }
     $GLOBALS['checks']++;
 }
+$manifest = require dirname(__DIR__) . '/assets/manifest.php';
+foreach (
+    [
+        [false, 0, null, false],
+        [false, 1, null, false],
+        [true, 0, null, true],
+        [true, 1, null, true],
+        [false, 1, '_pagenest_account_reading', true],
+        [false, 1, '_pagenest_reading_preferences', true],
+        [false, 1, '_pagenest_reading_automatic', true],
+    ]
+    as [$accountEnabled, $userId, $key, $offered]
+) {
+    $metadata = $key ? [1 => [$key => true]] : [];
+    $out = reading_output();
+    $asset = $manifest[$offered ? 'reading_js' : 'reading_local_js'];
+    check_scope(
+        "reading asset matches account access (enabled=$accountEnabled user=$userId key=$key)",
+        $out['script'] === '/assets/' . $asset &&
+            (bool) $out['config']['accountApi'] === $offered &&
+            (bool) $out['config']['sync'] === ($offered && $userId > 0),
+    );
+}
+$userId = 0;
+$metadata = [];
 $out = reading_output();
 check_scope(
     'public article keeps button and current',

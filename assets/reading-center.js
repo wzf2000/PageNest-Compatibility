@@ -1,3 +1,4 @@
+// Generated from source/reading by build-assets.py.
 (() => {
   'use strict';
   const cfg = window.PageNestReading;
@@ -17,8 +18,7 @@
   };
   const safeUrl = (value) => {
     const url = new URL(value, location.href);
-    if (url.origin !== location.origin || !['http:', 'https:'].includes(url.protocol))
-      throw Error();
+    if (url.origin !== location.origin || !['http:', 'https:'].includes(url.protocol)) throw Error();
     return url.href;
   };
   const help = (text) => {
@@ -268,6 +268,7 @@
       renderDevice();
     });
   });
+
   // Split only the schema-1 notes array. Native JSON.parse validates each value and
   // the complete outer object; no record is retained between file passes.
   async function scanBackup(file, visit, check) {
@@ -386,6 +387,11 @@
       throw problem('invalid');
     return count;
   }
+
+  // Account state stays inside each panel; the device store remains independently opt-in.
+  const accountCenters = [];
+  let accountPanel = null;
+
   const centers = [];
   document.querySelectorAll('[data-pn-records]').forEach((view) => {
     let generation = 0,
@@ -831,8 +837,7 @@
       validate,
     });
   });
-  // Account state stays inside each panel; the device store remains independently opt-in.
-  const accountCenters = [];
+
   const accountViewOpen = () =>
     [...document.querySelectorAll('.pn-reading')].some(
       (panel) =>
@@ -840,7 +845,6 @@
         panel.getClientRects().length &&
         (!panel.closest('dialog') || panel.closest('dialog').open),
     );
-  const updateSyncPanelState = () => sync?.panel(accountViewOpen());
   function createReadingSync() {
     const config = cfg.sync;
     if (!config?.actor || !cfg.nonce) return null;
@@ -1330,8 +1334,7 @@
         new Set(value.changed).size !== value.changed.length ||
         !value.preferences ||
         value.changed.some(
-          (name) =>
-            !Object.hasOwn(allowed, name) || !allowed[name].includes(value.preferences[name]),
+          (name) => !Object.hasOwn(allowed, name) || !allowed[name].includes(value.preferences[name]),
         )
       )
         return;
@@ -1376,9 +1379,9 @@
       },
       serialize,
       record: recordCurrent,
-      panel(open) {
-        panelOpen = open;
-        if (open) delta = null;
+      refreshPanel() {
+        panelOpen = accountViewOpen();
+        if (panelOpen) delta = null;
       },
       beforeManual(action) {
         if (['remove', 'clear', 'withdraw'].includes(action)) {
@@ -1392,7 +1395,8 @@
     };
   }
   sync = createReadingSync();
-  function accountPanel(view) {
+
+  accountPanel = function (view) {
     const a = cfg.accountText;
     let state = null,
       generation = 0,
@@ -1582,10 +1586,7 @@
       });
       withdraw.dataset.pnAccountWithdraw = '';
       management.append(clearButton, withdraw);
-      content.append(
-        state.items.length ? list : node('p', t.empty, 'pn-reading-empty'),
-        management,
-      );
+      content.append(state.items.length ? list : node('p', t.empty, 'pn-reading-empty'), management);
     }
     async function load() {
       if (pending) return;
@@ -1729,7 +1730,8 @@
       }
     }
     return { view, clear };
-  }
+  };
+
   document.querySelectorAll('.pn-reading').forEach((root, index) => {
     const deviceView = root.querySelector('[data-pn-device]'),
       records = root.querySelector('[data-pn-records]');
@@ -1738,7 +1740,7 @@
     const tabs = node('div', undefined, 'pn-reading-tabs');
     tabs.setAttribute('role', 'tablist');
     tabs.setAttribute('aria-label', t.reading);
-    const account = cfg.accountApi ? node('div') : null;
+    const account = cfg.accountApi && accountPanel ? node('div') : null;
     if (account) {
       account.dataset.pnAccount = '';
       root.append(account);
@@ -1763,7 +1765,7 @@
       deviceView.hidden = ['records', 'account'].includes(selected);
       if (account) account.hidden = selected !== 'account';
       records.hidden = selected !== 'records';
-      updateSyncPanelState();
+      sync?.refreshPanel();
       [...tabs.children].forEach((tab) => {
         const active = tab.dataset.pnTab === selected;
         tab.setAttribute('aria-selected', String(active));
@@ -1796,8 +1798,7 @@
       const direction = getComputedStyle(tabs).direction === 'rtl' ? -1 : 1;
       let next = entries.findIndex(([value]) => value === root.dataset.pnView);
       if (event.key === 'ArrowRight') next = (next + direction + entries.length) % entries.length;
-      else if (event.key === 'ArrowLeft')
-        next = (next - direction + entries.length) % entries.length;
+      else if (event.key === 'ArrowLeft') next = (next - direction + entries.length) % entries.length;
       else if (event.key === 'Home') next = 0;
       else if (event.key === 'End') next = entries.length - 1;
       else return;
@@ -1844,17 +1845,15 @@
     opener.addEventListener('click', () => {
       dialogOpener = opener;
       dialog?.showModal();
-      updateSyncPanelState();
+      sync?.refreshPanel();
       updateReadingScrollPadding();
       renderDevice();
     });
   });
-  document
-    .querySelector('[data-pn-close-reading]')
-    ?.addEventListener('click', () => dialog.close());
+  document.querySelector('[data-pn-close-reading]')?.addEventListener('click', () => dialog.close());
   dialog?.addEventListener('close', () => {
     if (dialog.open) return;
-    updateSyncPanelState();
+    sync?.refreshPanel();
     accountCenters.forEach((center) => center.clear());
     centers.forEach((center) => center.clear());
     const candidates = [

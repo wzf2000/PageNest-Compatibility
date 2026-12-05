@@ -27,6 +27,8 @@ npm run package:check
 
 `npm test` 运行配置、权限、旧记录、章节、点赞、通知、Prism 和发行保护的合约检查，不实际发信。PHP 使用 4 空格和 PER-CS 式括号规则，JS/CSS/JSON/YAML 使用 2 空格，目标 100 列；仓库中的 Markdown 文档由格式命令补齐中英文/数字间空格，同时保留代码和链接。
 
+阅读中心的脚本在 `source/reading/` 维护。运行 `npm run build` 生成设备版、含账号功能的完整版和资源清单。旧入口 `assets/reading-center.js` 随构建生成完整版。用 `python3 build-assets.py --check` 核对生成结果，提交时保留旧的带摘要资源。
+
 ## 测试边界
 
 快速 PHP 测试使用内存中的 WordPress 替身；浏览器测试覆盖桌面与手机宽度，并禁止外部网络请求。插件的通知测试不实际发信。它们验证公共功能和实际前端资源，不能代替完整 WordPress 安装上的插件组合验收。测试依赖、fixture、格式工具与 node_modules 不进入安装 ZIP。
