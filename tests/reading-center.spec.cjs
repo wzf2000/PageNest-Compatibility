@@ -58,6 +58,9 @@ const text = {
   confirmDeviceDisable:
     'Clear recent and later in this browser only? Account records stay unchanged.',
   disableAndClear: 'Turn off and clear',
+  filterTitles: 'Filter by title',
+  clearTitleFilter: 'Clear title filter',
+  noMatchingTitles: 'No matching titles. Try another keyword.',
   deviceHelp: 'Optional browser storage; article IDs are checked with the site.',
   deviceSummary: 'Stored on this device only. No device sync.',
   help: 'How this works',
@@ -625,6 +628,77 @@ test('device dialog keeps the scrolled list in place during a slow keyboard remo
   }
   await expect(action(31)).toBeFocused();
   await expect(action(31)).toBeInViewport();
+});
+
+test('the device title filter uses only the checked titles in the open tab', async ({ page }) => {
+  await fixture(page, 390, deviceDialog);
+  let lookups = 0;
+  await page.route('**/resolve', (route) => {
+    lookups++;
+    const { ids } = route.request().postDataJSON();
+    return route.fulfill({
+      json: {
+        items: ids
+          .filter((id) => id !== 8)
+          .map((id) => ({
+            id,
+            title: [2, 4].includes(id) ? 'Grid 图 ' + id : 'Topic ' + id,
+            url: locationUrl('/article/' + id),
+            headings: ['stable'],
+          })),
+      },
+    });
+  });
+  await page.evaluate(() => {
+    const items = Array.from({ length: 8 }, (_, i) => ({
+      id: i + 1,
+      time: i,
+      anchor: 'stable',
+      later: i < 5 || i === 7,
+    }));
+    localStorage.setItem('pagenest.reading.v1', JSON.stringify({ enabled: true, items }));
+    window.dispatchEvent(new StorageEvent('storage'));
+  });
+  const dialog = page.locator('.pn-reading-dialog');
+  const input = dialog.getByRole('searchbox', { name: text.filterTitles });
+  const visible = dialog.locator('li:visible a');
+  await expect(page.locator('.pn-reading-item-title')).toHaveCount(7);
+  await expect(page.locator('.pn-reading-device-filter')).toHaveCount(0);
+  await page.locator('[data-pn-open-reading]').click();
+  await expect(input).toBeVisible();
+  const stored = () => page.evaluate(() => localStorage.getItem('pagenest.reading.v1'));
+  const saved = await stored();
+  const requests = lookups;
+  await input.fill(' 图 ｇＲＩＤ ');
+  await expect(visible).toHaveCount(2);
+  await expect(visible.first()).toHaveAttribute('href', /\/article\/2#stable$/);
+  await expect(dialog.locator('.pn-reading-continue')).toBeHidden();
+  await input.fill('zzz');
+  await expect(visible).toHaveCount(0);
+  await expect(dialog.getByText(text.noMatchingTitles)).toBeVisible();
+  await input.press('Escape');
+  await expect(input).toBeFocused();
+  await expect(input).toHaveValue('');
+  await expect(visible).toHaveCount(7);
+  expect(await stored()).toBe(saved);
+  expect(lookups).toBe(requests);
+  await input.fill('grid');
+  await dialog.locator('[data-pn-focus="remove-2"]').press('Enter');
+  await expect(dialog.locator('[data-pn-focus="remove-4"]')).toBeFocused();
+  await expect(input).toHaveValue('grid');
+  await expect(visible).toHaveCount(1);
+  expect(JSON.parse(await stored()).items.map((item) => item.id)).toEqual([1, 3, 4, 5, 6, 7]);
+  await dialog.locator('[data-pn-tab=later]').click();
+  await expect(visible).toHaveCount(4);
+  await expect(input).toHaveCount(0);
+  await dialog.locator('[data-pn-tab=recent]').click();
+  await expect(input).toHaveValue('');
+  await input.fill('grid');
+  await page.locator('[data-pn-close-reading]').click();
+  await expect(dialog.locator('[data-pn-device-list] > *')).toHaveCount(0);
+  await page.locator('[data-pn-open-reading]').click();
+  await expect(input).toHaveValue('');
+  await expect(visible).toHaveCount(6);
 });
 
 test('device controls retain focus and provide consent and removal feedback', async ({ page }) => {

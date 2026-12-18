@@ -195,6 +195,41 @@ for (const width of [390, 1440]) {
       await page.reload();
       await expect(select).toHaveValue('');
     });
+    test('directory pins use the live internal link and only persist on Save', async ({
+      page,
+      baseURL,
+    }) => {
+      await page.route('**/resources-pins.html', async (route) => {
+        const response = await route.fetch();
+        const body = (await response.text()).replaceAll('https://fixture.example', baseURL);
+        await route.fulfill({ response, body });
+      });
+      await page.goto('/resources-pins.html');
+      const open = page.getByRole('button', { name: 'Pinned tools' });
+      const dialog = page.getByRole('dialog');
+      const nav = page.getByRole('navigation', { name: 'Pinned on this device' });
+      await open.press('Enter');
+      await expect(dialog.getByRole('checkbox')).toHaveCount(1);
+      await dialog.getByRole('checkbox', { name: 'Hall' }).press('Space');
+      await page.keyboard.press('Escape');
+      await expect(open).toBeFocused();
+      expect(await page.evaluate(() => localStorage.length)).toBe(0);
+      await open.click();
+      await dialog.getByRole('checkbox').check();
+      await dialog.getByRole('button', { name: 'Save' }).click();
+      await expect(nav.getByRole('link', { name: 'Hall' })).toHaveAttribute(
+        'href',
+        baseURL + '/hall',
+      );
+      expect(await page.evaluate(() => Object.values(localStorage))).toEqual(['["hall"]']);
+      await page.reload();
+      await expect(nav.getByRole('link')).toHaveCount(1);
+      await open.click();
+      await dialog.getByRole('button', { name: 'Clear' }).click();
+      await dialog.getByRole('button', { name: 'Save' }).click();
+      await expect(nav).toBeHidden();
+      expect(await page.evaluate(() => localStorage.length)).toBe(0);
+    });
     test('device order moves section ranges, preserves source card order and filter identity', async ({
       page,
     }) => {

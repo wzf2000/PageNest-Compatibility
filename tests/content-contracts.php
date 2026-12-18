@@ -738,7 +738,51 @@ foreach (['style', 'script'] as $type) {
 echo "Content contracts: $checks checks passed\n";
 if (in_array('--fixture', $argv, true)) {
     $meta[10]['_fixture_release'] = '1';
+    // Only Hall matches a registered, public internal tool and the directory's target.
+    final class DirectoryToolsFixture
+    {
+        public static function indexEntries(): array
+        {
+            return [
+                [
+                    'slug' => 'hall',
+                    'kind' => 'internal',
+                    'canonical_url' => 'https://fixture.example/hall',
+                    'binding' => ['post_id' => 101],
+                ],
+                [
+                    'slug' => 'event',
+                    'kind' => 'external',
+                    'canonical_url' => 'https://fixture.example/event',
+                ],
+                [
+                    'slug' => 'result',
+                    'kind' => 'internal',
+                    'canonical_url' => 'https://fixture.example/result',
+                    'binding' => ['post_id' => 999],
+                ],
+            ];
+        }
+    }
+    class_alias(DirectoryToolsFixture::class, 'SiteTools\\Registry');
+    $GLOBALS['pagenest_companion_content_profile'] = $orderedProfile;
+    $GLOBALS['pagenest_companion_content_profile']['modules']['resources']['pages'][0]['provider'] =
+        'site_tools';
+    add_filter('pagenest_companion_resource_entries', static function ($entries) {
+        foreach ($entries as &$entry) {
+            $entry['discovery_rank'] = 1;
+            $entry['kind'] = 'internal';
+            $entry['binding'] = ['post_id' => 101];
+        }
+        return $entries;
+    });
+    $pinsSource = str_replace('<li>', '<li data-resource-pin-scope="99">', $ordered);
+    $pins = pagenest_companion_content_render($pinsSource, 10);
+    check(substr_count($pins, 'data-resource-pin-scope="10"') === 1, 'Only approved tools qualify');
+    check(!str_contains($pins, 'data-resource-pin-scope="99"'), 'Spoofed pin scopes removed');
+    check(pagenest_companion_content_render($pins, 10) === $pins, 'Pin projection idempotent');
     $GLOBALS['fixture_content'] = [
+        'resources-pins' => $pins,
         'resources' => $rendered,
         'resources-ordered' => $ordered,
         'resources-curated' => $curated,

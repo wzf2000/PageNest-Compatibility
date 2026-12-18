@@ -279,6 +279,10 @@ msgstr ""
 msgid "Clear device records"
 msgstr ""
 
+#: modules/reading/bootstrap.php:558
+msgid "Clear title filter"
+msgstr ""
+
 #: modules/notifications/presentation.php:113 modules/reading/bootstrap.php:124
 msgid "Close"
 msgstr ""
@@ -517,6 +521,10 @@ msgstr ""
 
 #: modules/diagnostics.php:210 modules/media/quality.php:410
 msgid "Filter"
+msgstr ""
+
+#: modules/reading/bootstrap.php:557
+msgid "Filter by title"
 msgstr ""
 
 #: modules/reading/bootstrap.php:444
@@ -789,6 +797,10 @@ msgstr ""
 
 #: modules/content/editor.php:294
 msgid "No matching public content."
+msgstr ""
+
+#: modules/reading/bootstrap.php:559
+msgid "No matching titles. Try another keyword."
 msgstr ""
 
 #: modules/discovery/editor.php:235

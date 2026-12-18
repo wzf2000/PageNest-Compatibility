@@ -49,6 +49,20 @@
 .pn-notifications a {
   color: var(--pagenest-accent, #426354);
 }
+/* WordPress links to the list item, one level above the PageNest comment card. */
+.pagenest-comments .pagenest-discussion-item[id] {
+  scroll-margin-block-start: var(--pagenest-anchor-top, 100px);
+}
+.pagenest-discussion-item:target > .pagenest-comment-card > .pagenest-comment-heading,
+.pagenest-comments-body p[data-pagenest-block]:target {
+  background-color: var(--pagenest-soft);
+  box-shadow: 0 0 0 5px var(--pagenest-soft);
+}
+.pagenest-discussion-item:target:focus-visible,
+.pagenest-comments-body [data-pagenest-block]:target:focus-visible {
+  outline: 2px solid var(--pagenest-focus, #426354);
+  outline-offset: 5px;
+}
 .pn-notifications :focus-visible,
 [data-pn-open-notifications]:focus-visible,
 [data-pn-close-notifications]:focus-visible {
@@ -218,6 +232,23 @@
   border-color: var(--pagenest-accent, #426354);
   box-shadow: inset 0 0 0 1px var(--pagenest-accent, #426354);
   font-weight: 600;
+}
+@media (max-width: 420px) {
+  .pn-notifications-dialog .pn-notifications > p,
+  .pn-notifications-dialog [data-pn-notifications-result] > p {
+    font-size: 0.875em;
+    color: var(--pagenest-muted, #657169);
+  }
+  .pn-notifications-dialog :is(.pn-notifications-actions, details, .pn-notifications-filters) {
+    margin-block: 8px;
+    gap: 6px;
+  }
+  .pn-notifications-dialog .pn-notifications-actions [role='status'] {
+    flex-basis: 9em;
+  }
+  .pn-notifications-dialog .pn-notifications-filters button {
+    padding-inline: 8px;
+  }
 }
 
 /* Shortcode controls retain their component spacing inside article typography. */

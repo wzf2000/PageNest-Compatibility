@@ -243,6 +243,52 @@
 .pn-reading-device-list {
   margin-block: 16px;
 }
+/* Keep the field under the reader's finger as the list shrinks. */
+.pn-reading-dialog:has(.pn-reading-device-filter) {
+  min-height: min(85dvh, 48rem);
+}
+.pn-reading-device-filter {
+  display: flex;
+  align-items: center;
+  border: 1px solid var(--pagenest-border, #b9c6bc);
+  border-radius: 5px;
+  background: var(--pagenest-surface, #fff);
+}
+.pn-reading-device-filter:focus-within {
+  outline: 2px solid var(--pagenest-accent, #426354);
+  outline-offset: 1px;
+}
+.pn-reading-device-filter input[type='search'] {
+  flex: 1;
+  min-width: 0;
+  font-size: max(1em, 16px);
+  border: 0;
+  outline: none;
+}
+.pn-reading-device-filter input::placeholder {
+  color: var(--pagenest-muted, #657169);
+  opacity: 1;
+}
+.pn-reading-device-filter input::-webkit-search-cancel-button {
+  appearance: none;
+}
+.pn-reading-device-filter span {
+  color: var(--pagenest-muted, #657169);
+  font-size: 0.875em;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.pn-reading .pn-reading-device-filter button {
+  min-width: 44px;
+  padding: 0;
+  border: 0;
+  font-size: 1.25em;
+  outline-offset: -4px;
+}
+.pn-reading-device-filter + .pn-reading-empty {
+  margin-block: 12px;
+  text-wrap: balance;
+}
 .pn-reading-pending > p {
   position: sticky;
   top: 45%;

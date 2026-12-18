@@ -29,6 +29,7 @@ document.querySelectorAll('.pn-reading').forEach((root, index) => {
         .forEach((center) => center.clear());
     root.dataset.pnView = selected;
     deviceView.hidden = ['records', 'account'].includes(selected);
+    if (deviceView.hidden) deviceView.querySelector('[data-pn-device-list]')?.replaceChildren();
     if (account) account.hidden = selected !== 'account';
     records.hidden = selected !== 'records';
     sync?.refreshPanel();
@@ -139,6 +140,7 @@ dialog?.addEventListener('click', (event) => {
 });
 dialog?.addEventListener('close', () => {
   if (dialog.open) return;
+  dialog.querySelector('[data-pn-device-list]')?.replaceChildren();
   sync?.refreshPanel();
   accountCenters.forEach((center) => center.clear());
   centers.forEach((center) => center.clear());

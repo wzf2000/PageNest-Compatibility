@@ -554,6 +554,12 @@ add_action('wp_enqueue_scripts', static function () {
                 'pagenest-companion',
             ),
             'disableAndClear' => __('Turn off and clear', 'pagenest-companion'),
+            'filterTitles' => __('Filter by title', 'pagenest-companion'),
+            'clearTitleFilter' => __('Clear title filter', 'pagenest-companion'),
+            'noMatchingTitles' => __(
+                'No matching titles. Try another keyword.',
+                'pagenest-companion',
+            ),
         ],
     ]);
 });

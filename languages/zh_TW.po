@@ -343,5 +343,14 @@ msgstr "要關閉本機閱讀紀錄嗎？這會清空目前瀏覽器中的「最
 msgid "Turn off and clear"
 msgstr "關閉並清空"
 
+msgid "Filter by title"
+msgstr "依標題篩選"
+
+msgid "Clear title filter"
+msgstr "清除標題篩選"
+
+msgid "No matching titles. Try another keyword."
+msgstr "找不到相符的標題，換個關鍵字試試。"
+
 msgid "Cancel"
 msgstr "取消"
