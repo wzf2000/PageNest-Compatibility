@@ -40,6 +40,12 @@ msgstr "最多选择 200 条记录。"
 msgid "Clear device records"
 msgstr "清除本机记录"
 
+msgid "Turn off reading history on this device? This clears Recent reading and Read later in this browser. Your account records will stay unchanged."
+msgstr "要关闭本机阅读记录吗？这会清空当前浏览器中的「最近阅读」和「稍后读」，账号记录不受影响。"
+
+msgid "Turn off and clear"
+msgstr "关闭并清空"
+
 msgid "Close"
 msgstr "关闭"
 

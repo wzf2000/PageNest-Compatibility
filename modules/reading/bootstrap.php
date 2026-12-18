@@ -549,6 +549,11 @@ add_action('wp_enqueue_scripts', static function () {
             ),
             'savedLater' => __('Saved for later on this device.', 'pagenest-companion'),
             'enableFirst' => __('Enable device memory in My reading first.', 'pagenest-companion'),
+            'confirmDeviceDisable' => __(
+                'Turn off reading history on this device? This clears Recent reading and Read later in this browser. Your account records will stay unchanged.',
+                'pagenest-companion',
+            ),
+            'disableAndClear' => __('Turn off and clear', 'pagenest-companion'),
         ],
     ]);
 });

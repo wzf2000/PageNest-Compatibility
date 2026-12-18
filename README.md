@@ -8,9 +8,11 @@
   <a href="LICENSE"><img alt="GPL-2.0-or-later" src="https://img.shields.io/badge/license-GPL--2.0--or--later-52796f"></a>
 </p>
 
-<p align="center"><a href="#开始使用">开始使用</a> · <a href="docs/SHOWCASE.md">实际效果</a> · <a href="docs/index.md">文档</a> · <a href="docs/USAGE.md">安装指南</a> · <a href="CHANGELOG.md">更新记录</a></p>
+<p align="center"><a href="#开始使用">开始使用</a> · <a href="#english-quick-start">English</a> · <a href="docs/SHOWCASE.md">实际效果</a> · <a href="docs/index.md">文档</a> · <a href="docs/USAGE.md">安装指南</a> · <a href="CHANGELOG.md">更新记录</a></p>
 
-> 文档随源码维护，当前源码版本为 **1.12.6**；本版更新见 [更新记录](CHANGELOG.md)。安装包与发行状态以仓库 **Releases** 为准。
+> 当前源码版本为 **1.12.7**。本版更新见 [更新记录](CHANGELOG.md#1127)。安装包与发行状态以仓库 **Releases** 为准。
+
+在 [“我的阅读”](docs/USAGE.md#我的阅读与独立内容导览) 中关闭本机记忆时，如果还有记录，读者可先查看清除范围，再决定是否继续。在带精选入口的 [工具目录](docs/USAGE.md#查找和打开工具) 中，输入关键词后按回车即可把焦点移到首个匹配链接。
 
 系列目录可在阅读设置中明确关联，章节返回、主题侧栏与 SEO 共用公开目录路径。旧文档可由服务器显式绑定系列，保留原内容与章节顺序。配置细节见 [扩展接口](docs/EXTENDING.md#系列目录关系)。
 
@@ -51,12 +53,21 @@ _下图来自 1.6.0 发布前的合成 WordPress／PageNest 截图，画廊使�
 
 需要 **WordPress 6.0+、PHP 8.0+**；安装目录保持 `pagenest-compatibility`。
 
-1. 从 仓库页面的 **Releases** 下载插件安装 ZIP，在后台 **插件 → 安装插件 → 上传插件** 安装并启用。
+1. 从仓库的 **Releases** 下载插件安装 ZIP，在后台 **插件 → 安装插件 → 上传插件** 安装并启用。
 2. 打开 **设置 → PageNest 设置 → 阅读互动**，选择所需的段落评论、章节导航和点赞功能。
 3. 编辑一篇文章，在 “PageNest 阅读功能” 中明确启用段落评论，填写系列名称及章节顺序，然后保存。
 4. 使用不同账号检查互动，再退出登录确认访客只能阅读公开内容。
 
-关闭功能会保留既有记录；新文章默认不启用段落评论。已有相同功能的插件或桥接代码应先核对职责，升级与旧存储接入见[使用指南](docs/USAGE.md#旧版升级与兼容范围)。
+管理员停用段落评论会保留已有评论。新文章默认不启用段落评论。已有相同功能的插件或桥接代码应先核对职责，升级与旧存储接入见[使用指南](docs/USAGE.md#旧版升级与兼容范围)。
+
+## English quick start
+
+PageNest Companion requires WordPress 6.0 or later and PHP 8.0 or later. In **Releases**, download the attached `pagenest-compatibility-<version>.zip`. Go to **Plugins → Add New Plugin → Upload Plugin** in WordPress and activate the plugin. Keep the `pagenest-compatibility` directory when upgrading.
+
+**What changed in 1.12.7**
+
+- **My reading** asks for confirmation before turning off device memory when this browser has saved entries. Cancel to keep them. Confirming clears Recent reading and Read later in this browser and leaves account records intact.
+- **Tool directories with featured links** keep the search field in place as you type. Enter a keyword, press Enter to focus the first result, then press Enter again to open it. In directories grouped by device, Back can restore the selected category.
 
 ## 两个组件，各自维护清楚的职责
 

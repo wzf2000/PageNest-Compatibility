@@ -42,6 +42,9 @@ const text = {
   recent: 'Recent reading',
   later: 'Read later',
   consent: 'Remember on this device',
+  cancel: 'Cancel',
+  confirmDeviceDisable: 'Clear this browser only?',
+  disableAndClear: 'Turn off and clear',
   deviceSummary: 'Device memory only.',
   unavailable: 'Storage unavailable',
   devicePrompt: 'Enable device memory.',
@@ -193,6 +196,32 @@ test('account tab and consent never load or upload without explicit actions', as
   expect(calls.map((call) => call.action)).toEqual(['', 'consent']);
   expect(calls[1].body).toEqual({ enabled: true, revision: '' });
 });
+for (const width of [390, 1440]) {
+  test(`turning off device history leaves account records untouched at ${width}px`, async ({
+    page,
+  }) => {
+    const { calls, view, load } = await fixture(page, {
+      width,
+      device: { enabled: true, items: [item(1), item(2, 0, true)] },
+      state: { enabled: true, revision: 'r1', items: [item(3)] },
+    });
+    const toggle = page.getByLabel(text.consent);
+    await page.locator('[data-pn-tab=later]').click();
+    await expect(page.getByRole('link', { name: 'Article 2' })).toBeVisible();
+    await toggle.click();
+    await page.getByRole('button', { name: text.cancel }).click();
+    await expect(toggle).toBeChecked();
+    await expect(toggle).toBeFocused();
+    await expect(page.getByRole('link', { name: 'Article 2' })).toBeVisible();
+    await toggle.click();
+    await page.getByRole('button', { name: text.disableAndClear }).click();
+    await expect(toggle).not.toBeChecked();
+    expect(calls).toEqual([]);
+    await load();
+    await expect(view.getByRole('link', { name: 'Article 3' })).toBeVisible();
+    expect(calls).toEqual([{ action: '', body: undefined }]);
+  });
+}
 test('manual merge combines both lists and stores only minimal records on device', async ({
   page,
 }) => {

@@ -1,4 +1,5 @@
 const { test, expect } = require('@playwright/test');
+const { execFileSync } = require('node:child_process');
 const fs = require('node:fs');
 const path = require('node:path');
 const root = path.resolve(__dirname, '..');
@@ -54,6 +55,9 @@ const text = {
   privateIntro: 'Your records load only when you choose to view them.',
   device: 'On this device',
   consent: 'Remember my reading on this device',
+  confirmDeviceDisable:
+    'Clear recent and later in this browser only? Account records stay unchanged.',
+  disableAndClear: 'Turn off and clear',
   deviceHelp: 'Optional browser storage; article IDs are checked with the site.',
   deviceSummary: 'Stored on this device only. No device sync.',
   help: 'How this works',
@@ -364,6 +368,19 @@ for (const width of [1440, 390]) {
       content:
         '@media(max-width:1023px){#pagenest-nav{display:none}#pagenest-nav.pagenest-nav-open{display:block}}@media(min-width:1024px){.pagenest-menu-toggle{display:none}}',
     });
+    // Newer PageNest versions install menu controls in wp_head before navigation.js.
+    const inc = path.join(process.env.PAGENEST_TEST_THEME_ROOT, 'inc.php');
+    if (
+      fs.existsSync(inc) &&
+      fs.readFileSync(inc, 'utf8').includes('function pagenest_initialize_navigation(')
+    ) {
+      const controls = execFileSync('php', [
+        '-r',
+        'define("ABSPATH", __DIR__); function wp_print_inline_script_tag($script, $attrs) { echo $script; } require $argv[1]; pagenest_initialize_navigation();',
+        inc,
+      ]);
+      await page.addScriptTag({ content: controls.toString() });
+    }
     await page.addScriptTag({
       path: path.join(process.env.PAGENEST_TEST_THEME_ROOT, 'assets/navigation.js'),
     });
@@ -492,6 +509,122 @@ test('tabs request private records only explicitly and discard responses after s
   await page.getByRole('tab', { name: text.notes }).click();
   await expect(page.getByRole('button', { name: text.load, exact: true })).toBeVisible();
   expect(requests).toBe(1);
+});
+
+const deviceDialog =
+  '<button data-pn-open-reading hidden>Open My reading</button><dialog class="pn-reading-dialog" aria-labelledby="pn-reading-dialog-title"><div class="pn-reading-dialog-toolbar"><h2 id="pn-reading-dialog-title">My reading</h2><button data-pn-close-reading>Close</button></div><section class="pn-reading"><div data-pn-device></div><div data-pn-records></div></section></dialog>';
+
+test('device dialog renders on demand and leaves space beyond the consent label inert', async ({
+  page,
+}) => {
+  await fixture(page, 1440, deviceDialog);
+  const inline = page.locator('section.pn-reading').first();
+  const dialog = page.locator('.pn-reading-dialog');
+  await inline.getByLabel(text.consent).check();
+  await expect(inline.getByRole('link')).toBeVisible();
+  await expect(page.locator('dialog [data-pn-device] li')).toHaveCount(0);
+  await page.locator('[data-pn-open-reading]').click();
+  await expect(dialog.getByRole('link')).toBeVisible();
+  const panel = await dialog.locator('[data-pn-device]').boundingBox();
+  const label = await dialog.locator('.pn-reading-consent').boundingBox();
+  await page.mouse.click(panel.x + panel.width - 10, label.y + label.height / 2);
+  await expect(dialog.getByLabel(text.consent)).toBeChecked();
+  await expect(page.locator('.pn-reading-confirm')).toHaveCount(0);
+  await expect(dialog.getByRole('link')).toHaveAttribute('href', /\/article\/1#stable$/);
+  const toggle = dialog.getByLabel(text.consent);
+  const confirm = page.getByRole('dialog', { name: text.confirmDeviceDisable });
+  await toggle.press('Space');
+  await expect(confirm.getByRole('button', { name: text.cancel })).toBeFocused();
+  await page.keyboard.press('Escape');
+  await expect(toggle).toBeFocused();
+  await expect(toggle).toBeChecked();
+  await expect(dialog.getByRole('link')).toBeVisible();
+  await toggle.click();
+  await confirm.getByRole('button', { name: text.disableAndClear }).click();
+  await expect(toggle).toBeFocused();
+  await expect(toggle).not.toBeChecked();
+  await expect(inline.locator('[data-pn-device] a')).toHaveCount(0);
+});
+
+test('device dialog keeps the reader on the current article when following its saved heading', async ({
+  page,
+}) => {
+  await fixture(page, 390, deviceDialog);
+  await page.route('**/resolve', (route) =>
+    route.fulfill({
+      json: {
+        items: [
+          {
+            id: 1,
+            title: 'Public article',
+            url: locationUrl('/reading-center-origin'),
+            headings: ['stable'],
+          },
+        ],
+      },
+    }),
+  );
+  await page.locator('[data-pn-open-reading]').click();
+  const dialog = page.getByRole('dialog');
+  await dialog.getByLabel(text.consent).check();
+  const link = dialog.getByRole('link', { name: 'Public article', exact: true });
+  await expect(link).toBeVisible();
+  await link.locator('.pn-reading-kicker').click();
+  await expect(page).toHaveURL(/\/reading-center-origin#stable$/);
+  await expect(dialog).toBeHidden();
+  await expect(page.locator('#stable')).toBeInViewport();
+});
+
+test('device dialog keeps the scrolled list in place during a slow keyboard removal', async ({
+  page,
+}) => {
+  await fixture(page, 1440, deviceDialog);
+  const dialog = page.getByRole('dialog');
+  await page.locator('[data-pn-open-reading]').click();
+  await dialog.getByLabel(text.consent).check();
+  await expect(dialog.getByRole('link')).toBeVisible();
+  let release;
+  const pending = new Promise((resolve) => {
+    release = resolve;
+  });
+  await page.route('**/resolve', async (route) => {
+    const { ids } = route.request().postDataJSON();
+    if (!ids.includes(30)) await pending;
+    await route.fulfill({
+      json: {
+        items: ids.map((id) => ({
+          id,
+          title: 'Article ' + id,
+          url: locationUrl('/article/' + id),
+          headings: [],
+        })),
+      },
+    });
+  });
+  await page.evaluate(() => {
+    const items = Array.from({ length: 50 }, (_, i) => ({ id: i + 1, time: i }));
+    localStorage.setItem('pagenest.reading.v1', JSON.stringify({ enabled: true, items }));
+    window.dispatchEvent(new StorageEvent('storage'));
+  });
+  const action = (id) => dialog.locator('[data-pn-focus="remove-' + id + '"]');
+  const scroll = () =>
+    dialog.evaluate(
+      (node) => new Promise((done) => requestAnimationFrame(() => done(node.scrollTop))),
+    );
+  await action(30).focus();
+  const before = await scroll();
+  expect(before).toBeGreaterThan(500);
+  const started = page.waitForRequest('**/resolve');
+  await page.keyboard.press('Enter');
+  await started;
+  try {
+    await expect(dialog.getByRole('link')).toHaveCount(0);
+    expect(await scroll()).toBeCloseTo(before, 0);
+  } finally {
+    release();
+  }
+  await expect(action(31)).toBeFocused();
+  await expect(action(31)).toBeInViewport();
 });
 
 test('device controls retain focus and provide consent and removal feedback', async ({ page }) => {
@@ -830,8 +963,10 @@ for (const action of ['disable', 'move focus']) {
     await page.getByLabel(text.consent).check();
     await page.getByRole('button', { name: text.retry, exact: true }).click();
     await expect.poll(() => requests).toBe(2);
-    if (action === 'disable') await page.getByLabel(text.consent).uncheck();
-    else await page.getByRole('tab', { name: text.recent, exact: true }).focus();
+    if (action === 'disable') {
+      await page.getByLabel(text.consent).click();
+      await page.getByRole('button', { name: text.disableAndClear }).click();
+    } else await page.getByRole('tab', { name: text.recent, exact: true }).focus();
     release();
     if (action === 'disable') {
       await page.waitForTimeout(100);

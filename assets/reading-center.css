@@ -16,6 +16,25 @@
 .pn-reading-dialog::backdrop {
   background: rgb(0 0 0 / 45%);
 }
+.pn-reading-confirm {
+  box-sizing: border-box;
+  width: min(26rem, calc(100vw - 48px));
+  padding: 20px;
+  border: 1px solid var(--pagenest-border, #dce2dc);
+  border-radius: 12px;
+  background: var(--pagenest-surface, #fff);
+  color: var(--pagenest-text, #26372f);
+}
+.pn-reading-confirm::backdrop {
+  background: rgb(0 0 0 / 35%);
+}
+.pn-reading-confirm > p {
+  margin: 0 0 16px;
+}
+.pn-reading-confirm .pn-reading-actions {
+  justify-content: flex-end;
+  gap: 16px;
+}
 .pn-reading h2,
 .pn-reading h3,
 .pn-reading h4 {
@@ -217,8 +236,17 @@
   width: 18px;
   height: 18px;
 }
+.pn-reading [data-pn-device] > .pn-reading-consent {
+  width: fit-content;
+  max-width: 100%;
+}
 .pn-reading-device-list {
   margin-block: 16px;
+}
+.pn-reading-pending > p {
+  position: sticky;
+  top: 45%;
+  margin: 0;
 }
 .pn-reading-empty {
   padding: 20px 16px;
@@ -249,6 +277,14 @@
 }
 .pn-reading-item-body > a {
   font-weight: 600;
+}
+.pn-reading a.pn-reading-item-body {
+  text-decoration: none;
+}
+.pn-reading-item-title {
+  font-weight: 600;
+  text-decoration: underline;
+  text-underline-offset: 0.15em;
 }
 .pn-reading-item-body time,
 .pn-reading-kicker {
