@@ -374,6 +374,39 @@
     dialog
       .querySelector('[data-pn-close-notifications]')
       .addEventListener('click', () => dialog.close());
+    dialog.addEventListener('click', (event) => {
+      const link = event.target.closest('[data-notification-key] a');
+      if (
+        !link ||
+        !link.hash ||
+        link.target ||
+        event.defaultPrevented ||
+        event.button !== 0 ||
+        event.metaKey ||
+        event.ctrlKey ||
+        event.shiftKey ||
+        event.altKey ||
+        link.href.split('#')[0] !== location.href.split('#')[0]
+      )
+        return;
+      let target;
+      try {
+        target = document.getElementById(decodeURIComponent(link.hash.slice(1)));
+      } catch {
+        return;
+      }
+      if (!target || dialog.contains(target)) return;
+      // Release the modal before native fragment navigation. Keep history and hash handlers intact.
+      dialog.close();
+      requestAnimationFrame(() => {
+        if (dialog.open || !target.matches(':target') || !target.getClientRects().length) return;
+        if (!target.hasAttribute('tabindex')) {
+          target.tabIndex = -1;
+          target.addEventListener('blur', () => target.removeAttribute('tabindex'), { once: true });
+        }
+        target.focus({ preventScroll: true });
+      });
+    });
     dialog.addEventListener('close', () => {
       if (!dialog.open) state?.purge(true);
     });

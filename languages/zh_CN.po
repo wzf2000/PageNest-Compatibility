@@ -46,6 +46,15 @@ msgstr "要关闭本机阅读记录吗？这会清空当前浏览器中的「最
 msgid "Turn off and clear"
 msgstr "关闭并清空"
 
+msgid "Filter by title"
+msgstr "按标题筛选"
+
+msgid "Clear title filter"
+msgstr "清除标题筛选"
+
+msgid "No matching titles. Try another keyword."
+msgstr "没有匹配的标题，换个词试试。"
+
 msgid "Close"
 msgstr "关闭"
 

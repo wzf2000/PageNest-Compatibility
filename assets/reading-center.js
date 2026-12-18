@@ -133,7 +133,80 @@
     view.append(prompt);
     prompt.showModal();
   }
-  async function renderDevice(nextFocus) {
+  // Only index the titles already checked for the open device tab. The rows keep
+  // their original links, order and removal actions, including the real resume item.
+  function addDeviceFilter(content, list, initialValue) {
+    if (!t.filterTitles || list.children.length < 6 || !content.closest('.pn-reading-dialog[open]'))
+      return;
+    const normalize = (text) => text.normalize('NFKC').toLowerCase().trim();
+    const rows = [...list.children].map((row) => ({
+      row,
+      title: normalize(row.querySelector('.pn-reading-item-title').textContent),
+    }));
+    const bar = node('div', undefined, 'pn-reading-device-filter');
+    const input = node('input');
+    input.type = 'search';
+    input.autocomplete = 'off';
+    input.spellcheck = false;
+    input.autocapitalize = 'off';
+    input.setAttribute('autocorrect', 'off');
+    input.maxLength = 180;
+    input.placeholder = t.filterTitles;
+    input.setAttribute('aria-label', t.filterTitles);
+    input.dataset.pnFocus = 'filter';
+    const count = node('span');
+    count.setAttribute('role', 'status');
+    const empty = node('p', t.noMatchingTitles, 'pn-reading-empty');
+    empty.hidden = true;
+    const clear = button('×', reset);
+    clear.title = t.clearTitleFilter;
+    clear.setAttribute('aria-label', t.clearTitleFilter);
+    let composing = false;
+    let applied = '';
+    function apply() {
+      clear.hidden = !input.value;
+      const query = normalize(input.value);
+      if (query === applied) return;
+      applied = query;
+      const terms = query.split(/\s+/);
+      let matches = 0;
+      for (const { row, title } of rows) {
+        const hidden = !terms.every((term) => title.includes(term));
+        if (row.hidden !== hidden) row.hidden = hidden;
+        if (!hidden) matches++;
+      }
+      list.hidden = !matches;
+      empty.hidden = matches > 0;
+      count.textContent = query ? `${matches} / ${rows.length}` : '';
+    }
+    function reset() {
+      input.value = '';
+      apply();
+      input.focus({ preventScroll: true });
+    }
+    input.addEventListener('compositionstart', () => {
+      composing = true;
+    });
+    input.addEventListener('compositionend', () => {
+      composing = false;
+      apply();
+    });
+    input.addEventListener('input', (event) => {
+      if (!composing && !event.isComposing) apply();
+    });
+    bar.addEventListener('keydown', (event) => {
+      if (event.key !== 'Escape' || composing || event.isComposing || !input.value) return;
+      event.preventDefault();
+      event.stopPropagation();
+      reset();
+    });
+    bar.append(input, count, clear);
+    content.append(bar, empty);
+    input.value = initialValue;
+    apply();
+    return input;
+  }
+  async function renderDevice(nextFocus, filterValue = '') {
     const generation = ++resolving;
     const focused = document.activeElement;
     const focusedView = deviceViews.find((view) => view.contains(focused));
@@ -282,21 +355,28 @@
           );
           link.append(node('span', current.title, 'pn-reading-item-title'), date);
           const remove = button(t.remove, () => {
-            const neighbor = items[index + 1] || items[index - 1];
+            const visible = [...list.querySelectorAll('li:not([hidden]) button')];
+            const position = visible.indexOf(remove);
+            const neighbor = visible[position + 1] || visible[position - 1];
             deviceGeneration++;
             device.items = device.items.filter((saved) => saved.id !== item.id);
             persist();
-            const target = neighbor ? 'remove-' + neighbor.id : 'consent';
-            renderDevice(document.activeElement === remove ? target : undefined);
+            const target = neighbor?.dataset.pnFocus || (filter?.value ? 'filter' : 'consent');
+            renderDevice(document.activeElement === remove ? target : undefined, filter?.value);
           });
           remove.dataset.pnFocus = 'remove-' + item.id;
           remove.setAttribute('aria-label', t.remove + ': ' + current.title);
           li.append(link, remove);
           list.append(li);
         });
+        const filter = addDeviceFilter(content, list, filterValue);
         content.append(items.length ? list : node('p', t.empty, 'pn-reading-empty'));
-        if (restore)
-          (findControl(content) || content.querySelector('a') || view.querySelector('input')).focus();
+        if (restore) {
+          const target = findControl(content);
+          const fallback =
+            content.querySelector('li:not([hidden]) a') || filter || view.querySelector('input');
+          (target && !target.closest('[hidden]') ? target : fallback).focus();
+        }
       });
     } catch {
       if (generation === resolving)
@@ -1823,6 +1903,7 @@
           .forEach((center) => center.clear());
       root.dataset.pnView = selected;
       deviceView.hidden = ['records', 'account'].includes(selected);
+      if (deviceView.hidden) deviceView.querySelector('[data-pn-device-list]')?.replaceChildren();
       if (account) account.hidden = selected !== 'account';
       records.hidden = selected !== 'records';
       sync?.refreshPanel();
@@ -1933,6 +2014,7 @@
   });
   dialog?.addEventListener('close', () => {
     if (dialog.open) return;
+    dialog.querySelector('[data-pn-device-list]')?.replaceChildren();
     sync?.refreshPanel();
     accountCenters.forEach((center) => center.clear());
     centers.forEach((center) => center.clear());

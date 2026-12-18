@@ -200,6 +200,212 @@
     update();
     fragments(root, items, update);
   }
+  // A pin is only an index into this render's public registry. Never rebuild a URL from storage.
+  function toolPins(root, bar, featured, cards) {
+    if (!window.HTMLDialogElement?.prototype.showModal) return;
+    const tools = new Map();
+    let scope;
+    for (const [slug, card] of cards) {
+      const id = card.dataset.resourcePinScope;
+      if (!id || !/^[1-9]\d*$/.test(id) || !/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(slug)) continue;
+      const link = card.querySelector('a.pagenest-resource-card-title[href]');
+      if (
+        !link ||
+        link.origin !== location.origin ||
+        link.username ||
+        link.password ||
+        link.hidden ||
+        !link.textContent.trim()
+      )
+        continue;
+      if (scope && scope !== id) return;
+      scope = id;
+      tools.set(slug, { card, link });
+    }
+    if (!tools.size) return;
+    const key = 'pagenest-tool-pins-v1-' + scope;
+    const limit = 4;
+    function load() {
+      const raw = localStorage.getItem(key);
+      if (!raw || raw.length > 1024) return [];
+      try {
+        const list = JSON.parse(raw);
+        if (!Array.isArray(list) || list.length > limit) return [];
+        return [...new Set(list.filter((slug) => tools.has(slug)))];
+      } catch {
+        return [];
+      }
+    }
+    let saved;
+    try {
+      saved = load();
+    } catch {
+      return;
+    }
+    const lang = document.documentElement.lang;
+    const zh = /^zh\b/i.test(lang);
+    const traditional = /^zh-(Hant|TW|HK|MO)\b/i.test(lang);
+    const text = (english, chinese, tw = chinese) => (traditional ? tw : zh ? chinese : english);
+    const name = text('Pinned tools', '常用工具');
+    const open = make('button', 'pagenest-resource-pin-open');
+    open.type = 'button';
+    open.title = name;
+    open.setAttribute('aria-haspopup', 'dialog');
+    open.setAttribute('aria-label', name);
+    const star = make('span');
+    star.setAttribute('aria-hidden', 'true');
+    open.append(star, make('span', '', name));
+    bar.append(open);
+    const shortcuts = make('nav', 'pagenest-resource-pins');
+    shortcuts.setAttribute(
+      'aria-label',
+      text('Pinned on this device', '本机常用工具', '本機常用工具'),
+    );
+    shortcuts.hidden = true;
+    featured.before(shortcuts);
+    let filtering = false;
+    let shown = '';
+    function update(active = filtering) {
+      filtering = active;
+      const next = active ? [] : saved.filter((slug) => !tools.get(slug).card.hidden);
+      const signature = next.join(' ');
+      if (signature === shown) return;
+      shown = signature;
+      shortcuts.replaceChildren(
+        ...next.map((slug) => {
+          const { card, link } = tools.get(slug);
+          const pin = make('a');
+          pin.href = link.href;
+          if (link.target) pin.target = link.target;
+          if (link.rel) pin.rel = link.rel;
+          pin.append(
+            icon(card.dataset.resourceIcon || 'tool'),
+            make('span', '', link.textContent.trim()),
+          );
+          return pin;
+        }),
+      );
+      shortcuts.hidden = !next.length;
+    }
+    function sync() {
+      try {
+        saved = load();
+      } catch {
+        saved = [];
+      }
+      star.textContent = saved.length ? '★' : '☆';
+      update();
+    }
+    star.textContent = saved.length ? '★' : '☆';
+    window.addEventListener('storage', (event) => {
+      if (event.key === key || event.key === null) sync();
+    });
+    window.addEventListener('pageshow', (event) => {
+      if (event.persisted) sync();
+    });
+    open.addEventListener('click', () => {
+      const draft = new Set(saved);
+      const dialog = make('dialog', 'pagenest-resource-pin-dialog');
+      dialog.setAttribute('aria-label', name);
+      const head = make('div', 'pagenest-resource-pin-head');
+      const status = make('span');
+      status.setAttribute('role', 'status');
+      head.append(make('strong', '', name), status);
+      const hint = make(
+        'p',
+        '',
+        text(
+          'Choose up to four. Saved in this browser only.',
+          '最多选 4 个，仅保存在本机浏览器。',
+          '最多選 4 個，僅儲存在本機瀏覽器。',
+        ),
+      );
+      const list = make('div', 'pagenest-resource-pin-list');
+      const actions = make('div', 'pagenest-resource-pin-actions');
+      const buttons = [
+        text('Clear', '清空'),
+        text('Cancel', '取消'),
+        text('Save', '保存', '儲存'),
+      ].map((label) => {
+        const button = make('button', '', label);
+        button.type = 'button';
+        return button;
+      });
+      const [clear, cancel, save] = buttons;
+      actions.append(...buttons);
+      const inputs = new Map();
+      function refresh() {
+        for (const [slug, input] of inputs) {
+          input.checked = draft.has(slug);
+          input.disabled = !input.checked && draft.size >= limit;
+        }
+        status.textContent = draft.size + ' / ' + limit;
+        clear.disabled = !draft.size;
+        save.disabled = [...draft].join(' ') === saved.join(' ');
+      }
+      // Follow the rendered order (featured first, then the active device's groups).
+      for (const card of root.querySelectorAll(
+        '.pagenest-resource-card[data-resource-pin-scope]',
+      )) {
+        const slug = card.dataset.resourceSlug;
+        if (tools.get(slug)?.card !== card) continue;
+        const { link } = tools.get(slug);
+        if (card.hidden && !draft.has(slug)) continue;
+        const row = make('label');
+        const input = make('input');
+        input.type = 'checkbox';
+        input.autocomplete = 'off';
+        input.addEventListener('change', () => {
+          if (!input.checked) draft.delete(slug);
+          else if (draft.size < limit) draft.add(slug);
+          refresh();
+        });
+        inputs.set(slug, input);
+        row.append(input, make('span', '', link.textContent.trim()));
+        list.append(row);
+      }
+      if (!inputs.size)
+        hint.textContent = text(
+          'No eligible tools in these results.',
+          '当前筛选下没有可固定的站内工具。',
+          '目前篩選下沒有可固定的站內工具。',
+        );
+      clear.addEventListener('click', () => {
+        draft.clear();
+        refresh();
+        cancel.focus();
+      });
+      cancel.addEventListener('click', () => dialog.close());
+      save.addEventListener('click', () => {
+        try {
+          if (draft.size) localStorage.setItem(key, JSON.stringify([...draft]));
+          else localStorage.removeItem(key);
+        } catch {
+          status.textContent = text(
+            'Could not save in this browser.',
+            '本机存储不可用，未保存。',
+            '本機儲存無法使用，尚未儲存。',
+          );
+          return;
+        }
+        sync();
+        dialog.close();
+      });
+      dialog.append(head, hint, list, actions);
+      dialog.addEventListener(
+        'close',
+        () => {
+          dialog.remove();
+          open.focus({ preventScroll: true });
+        },
+        { once: true },
+      );
+      root.append(dialog);
+      refresh();
+      dialog.showModal();
+    });
+    return update;
+  }
   function resources(root, options) {
     const items = sections(root, options)
       .filter((item) => item.list)
@@ -589,6 +795,7 @@
     } else root.prepend(ui);
     root.append(directory, ...summaries);
     root.classList.add('pagenest-resource-directory-ready');
+    const updatePins = ranked.length ? toolPins(root, bar, featured, cardsBySlug) : null;
     let expanded = false;
     function setAria(button, name, active) {
       if (button.getAttribute(name) !== String(active)) button.setAttribute(name, String(active));
@@ -659,6 +866,7 @@
         }
         featured.toggleAttribute('hidden', !picks.length);
         allDevices.toggleAttribute('hidden', !scene);
+        updatePins?.(Boolean(words.length || select.value || anchored));
       }
       // Only decide group visibility after featured cards are in their final positions.
       for (const item of items) {

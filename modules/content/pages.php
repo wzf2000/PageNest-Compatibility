@@ -170,14 +170,25 @@ function pagenest_companion_content_sections_apply(
 function pagenest_companion_resource_entries(array $page): array
 {
     $entries = [];
+    $internal = [];
     if (
         ($page['provider'] ?? 'none') === 'site_tools' &&
         class_exists('SiteTools\\Registry', false)
     ) {
         try {
             $entries = \SiteTools\Registry::indexEntries();
+            // Only the live public registry can qualify a tool. A decoration filter cannot.
+            foreach ($entries as $tool) {
+                if (($tool['kind'] ?? '') === 'internal') {
+                    $internal[$tool['slug']] = [
+                        $tool['canonical_url'],
+                        $tool['binding']['post_id'],
+                    ];
+                }
+            }
         } catch (Throwable $error) {
             $entries = [];
+            $internal = [];
         }
     }
     try {
@@ -203,8 +214,11 @@ function pagenest_companion_resource_entries(array $page): array
         if (array_key_exists($url, $byUrl)) {
             $byUrl[$url] = null;
         } else {
+            $binding = $internal[$entry['slug']] ?? null;
             $byUrl[$url] = [
                 'slug' => (string) $entry['slug'],
+                'pin_target' =>
+                    $binding && $binding[0] === $entry['canonical_url'] ? $binding[1] : null,
                 'icon' => $page['icons'][$entry['slug']] ?? null,
                 'blurb' =>
                     is_string($entry['discovery_blurb'] ?? null) &&
@@ -262,6 +276,7 @@ function pagenest_companion_content_project(
                 'data-resource-scene',
                 'data-resource-rank',
                 'data-resource-blurb',
+                'data-resource-pin-scope',
             ]
             as $attribute
         ) {
@@ -330,6 +345,27 @@ function pagenest_companion_content_project(
             $duplicates[$entry['slug']] = true;
         }
         $cards[$entry['slug']] = ['node' => $li, 'url' => $url];
+    }
+    if (
+        $cards &&
+        ($page['provider'] ?? '') === 'site_tools' &&
+        pagenest_companion_content_public_target($id) &&
+        get_post_meta($id, $page['release_meta'], true) === '1'
+    ) {
+        foreach ($cards as $slug => $card) {
+            $li = $card['node'];
+            $url = $card['url'];
+            $target = $entries[rtrim($url, '/')]['pin_target'];
+            if (
+                $target > 0 &&
+                ($targets[$url] ?? null) === $target &&
+                !isset($duplicates[$slug]) &&
+                !$li->hasAttribute('hidden') &&
+                $li->getElementsByTagName('a')->length === 1
+            ) {
+                $li->setAttribute('data-resource-pin-scope', (string) $id);
+            }
+        }
     }
     foreach ($page['groups'] ?? [] as $parent => $links) {
         if (
