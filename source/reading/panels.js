@@ -117,11 +117,32 @@ document.querySelectorAll('[data-pn-open-reading]').forEach((opener) => {
   });
 });
 document.querySelector('[data-pn-close-reading]')?.addEventListener('click', () => dialog.close());
+dialog?.addEventListener('click', (event) => {
+  const link = event.target.closest('[data-pn-device] a[href]');
+  if (
+    !link?.hash ||
+    event.defaultPrevented ||
+    event.button !== 0 ||
+    event.metaKey ||
+    event.ctrlKey ||
+    event.shiftKey ||
+    event.altKey ||
+    (link.target && link.target !== '_self') ||
+    link.origin !== location.origin ||
+    link.pathname !== location.pathname ||
+    link.search !== location.search
+  )
+    return;
+  // Let native fragment navigation move focus into the article, past the opener.
+  dialogOpener = null;
+  dialog.close();
+});
 dialog?.addEventListener('close', () => {
   if (dialog.open) return;
   sync?.refreshPanel();
   accountCenters.forEach((center) => center.clear());
   centers.forEach((center) => center.clear());
+  if (!dialogOpener) return;
   const candidates = [
     dialogOpener,
     dialogOpener?.closest('details')?.querySelector('summary'),

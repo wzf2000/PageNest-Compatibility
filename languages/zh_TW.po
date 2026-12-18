@@ -336,3 +336,12 @@ msgstr "停止自動閱讀"
 
 msgid "Saving reading preferences. You can withdraw after this request finishes."
 msgstr "正在儲存閱讀偏好，完成後可撤回。"
+
+msgid "Turn off reading history on this device? This clears Recent reading and Read later in this browser. Your account records will stay unchanged."
+msgstr "要關閉本機閱讀紀錄嗎？這會清空目前瀏覽器中的「最近閱讀」和「稍後讀」，帳號紀錄不受影響。"
+
+msgid "Turn off and clear"
+msgstr "關閉並清空"
+
+msgid "Cancel"
+msgstr "取消"

@@ -210,6 +210,7 @@
     const searchText = new WeakMap();
     const cardsBySlug = new Map();
     const grouped = new Set();
+    const relatedLinks = new Set();
     for (const item of items) {
       item.introductions = [];
       for (
@@ -261,6 +262,7 @@
         const related = parent?.querySelector('[data-pagenest-related]');
         if (!related?.querySelector('a')) continue;
         related.hidden = false;
+        relatedLinks.add(related);
         related.setAttribute('aria-label', label(options, 'related', 'Related entries'));
         grouped.add(card);
       }
@@ -312,8 +314,18 @@
       }
       narrow.addEventListener('change', () => {
         if (!manualScene) {
+          const focused = root.contains(document.activeElement) ? document.activeElement : null;
           scene = viewportScene();
           filter();
+          // Reordering groups detaches their links, even for tools shared by both devices.
+          if (ranked.length && focused?.closest('.pagenest-resource-card')) {
+            const target = focused.closest('[hidden]')
+              ? ui.hidden
+                ? filterButton
+                : input
+              : focused;
+            target.focus();
+          }
         }
       });
       const scenes = make('div', 'pagenest-resource-scenes');
@@ -439,7 +451,11 @@
       'pagenest-resource-all-devices',
       label(options, 'scene_all', 'All devices'),
     );
+    const detail = make('span', 'pagenest-resource-count-detail');
+    const compact = make('span', 'pagenest-resource-count-compact');
     if (ranked.length) {
+      compact.setAttribute('aria-hidden', 'true');
+      count.append(detail, compact);
       root.classList.add('pagenest-resource-curated');
       for (const item of deviceOrdered ? [] : items) {
         item.cards.sort(
@@ -462,6 +478,8 @@
       ui.addEventListener('keydown', (event) => {
         if (
           event.key !== 'Escape' ||
+          event.isComposing ||
+          event.keyCode === 229 ||
           (event.target === input && input.value) ||
           event.defaultPrevented
         )
@@ -565,12 +583,19 @@
     results.prepend(empty);
     directory.append(categories, results);
     if (ranked.length) {
-      root.prepend(featured, bar, ui);
+      // Filtering removes the picks. Keep the active field in place as results change.
+      root.prepend(bar, ui, featured);
       if (toggle) ui.after(toggle);
     } else root.prepend(ui);
     root.append(directory, ...summaries);
     root.classList.add('pagenest-resource-directory-ready');
     let expanded = false;
+    function setAria(button, name, active) {
+      if (button.getAttribute(name) !== String(active)) button.setAttribute(name, String(active));
+    }
+    function setText(node, text) {
+      if (node.textContent !== text) node.textContent = text;
+    }
     function filter() {
       orderSections();
       let total = 0;
@@ -583,33 +608,28 @@
         .filter(Boolean);
       const automatic = words.length > 0 || select.value !== '' || scene !== '';
       for (const button of sceneButtons)
-        button.setAttribute('aria-pressed', String(button.dataset.scene === scene));
+        setAria(button, 'aria-pressed', button.dataset.scene === scene);
+      for (const related of relatedLinks) related.toggleAttribute('hidden', scene !== '');
       for (const item of items) {
-        let shown = 0;
         for (const card of item.cards) {
-          const related = card.querySelector('[data-pagenest-related]');
-          if (related?.querySelector('a')) related.hidden = scene !== '';
           const match =
             (!select.value || select.value === String(item.index)) &&
             (!scene || [scene, 'both'].includes(card.dataset.resourceScene)) &&
             words.every((word) => searchText.get(card).includes(word));
           const show = match && (!grouped.has(card) || expanded || automatic);
-          card.hidden = !show;
+          card.toggleAttribute('hidden', !show);
           if (match) total++;
-          if (show) shown++;
+          if (show) visible++;
         }
-        item.heading.hidden = item.list.hidden = shown === 0;
-        for (const introduction of item.introductions)
-          introduction.node.hidden = introduction.hidden || shown === 0;
-        visible += shown;
       }
       for (const { shortcuts, entries, heading } of shortcutGroups) {
         for (const { shortcut, card } of entries)
-          shortcut.hidden = automatic && (!card || card.hidden);
-        shortcuts.hidden =
+          shortcut.toggleAttribute('hidden', automatic && (!card || card.hidden));
+        const hide =
           (ranked.length > 0 && entries.every(({ card }) => card)) ||
           entries.every(({ shortcut }) => shortcut.hidden);
-        if (heading) heading.hidden = shortcuts.hidden;
+        shortcuts.toggleAttribute('hidden', hide);
+        heading?.toggleAttribute('hidden', hide);
       }
       if (ranked.length) {
         const anchored = items.some(
@@ -626,10 +646,6 @@
               featuredParts.get(card).cardSlot.replaceWith(card);
             }
           }
-          const emptyGroup = item.cards.every((card) => card.hidden || picks.includes(card));
-          item.heading.hidden = item.list.hidden = emptyGroup;
-          for (const introduction of item.introductions)
-            introduction.node.hidden = introduction.hidden || emptyGroup;
         }
         for (const [index, card] of picks.entries()) {
           presentPick(card, true);
@@ -641,38 +657,44 @@
           if (featuredLinks.children[index] !== card)
             featuredLinks.insertBefore(card, featuredLinks.children[index] || null);
         }
-        featured.hidden = !picks.length;
-        allDevices.hidden = !scene;
+        featured.toggleAttribute('hidden', !picks.length);
+        allDevices.toggleAttribute('hidden', !scene);
+      }
+      // Only decide group visibility after featured cards are in their final positions.
+      for (const item of items) {
+        const hide = item.cards.every(
+          (card) => card.hidden || card.parentElement === featuredLinks,
+        );
+        item.heading.toggleAttribute('hidden', hide);
+        item.list.toggleAttribute('hidden', hide);
+        for (const introduction of item.introductions)
+          introduction.node.toggleAttribute('hidden', introduction.hidden || hide);
       }
       for (const button of categoryButtons)
-        button.setAttribute('aria-pressed', String(button.dataset.categoryValue === select.value));
+        setAria(button, 'aria-pressed', button.dataset.categoryValue === select.value);
       if (toggle) {
-        toggle.hidden = automatic;
-        toggle.setAttribute('aria-expanded', String(expanded || automatic));
-        toggle.textContent = expanded
-          ? label(options, 'hide_related', 'Collapse related entries')
-          : label(options, 'show_related', 'Show all related entries');
+        toggle.toggleAttribute('hidden', automatic);
+        setAria(toggle, 'aria-expanded', expanded || automatic);
+        setText(
+          toggle,
+          expanded
+            ? label(options, 'hide_related', 'Collapse related entries')
+            : label(options, 'show_related', 'Show all related entries'),
+        );
       }
-      count.textContent = automatic
+      let message = automatic
         ? label(options, 'filtered_count', '{count} matching entries', total)
         : label(options, 'count', '{count} entries', total);
       if (!automatic && !expanded && grouped.size)
-        count.textContent +=
+        message +=
           ' · ' + label(options, 'group_hint', 'Related entries appear in their parent cards');
       if (ranked.length) {
-        const detailed = make('span', 'pagenest-resource-count-detail', count.textContent);
         const device =
           sceneButtons.find((button) => button.dataset.scene === scene)?.textContent || '';
-        if (scene) detailed.prepend(device + ' · ');
-        const compact = make(
-          'span',
-          'pagenest-resource-count-compact',
-          [device, total].filter((part) => part !== '').join(' · '),
-        );
-        compact.setAttribute('aria-hidden', 'true');
-        count.replaceChildren(detailed, compact);
-      }
-      empty.hidden = visible !== 0;
+        setText(detail, scene ? device + ' · ' + message : message);
+        setText(compact, [device, total].filter((part) => part !== '').join(' · '));
+      } else setText(count, message);
+      empty.toggleAttribute('hidden', visible !== 0);
     }
     toggle?.addEventListener('click', () => {
       expanded = !expanded;
@@ -680,6 +702,24 @@
     });
     input.addEventListener('input', filter);
     input.addEventListener('keydown', (event) => {
+      if (event.defaultPrevented || event.isComposing || event.keyCode === 229) return;
+      if (
+        ranked.length &&
+        event.key === 'Enter' &&
+        input.value.trim() &&
+        !event.altKey &&
+        !event.ctrlKey &&
+        !event.metaKey &&
+        !event.shiftKey
+      ) {
+        const first = results.querySelector(
+          '.pagenest-resource-card:not([hidden]) .pagenest-resource-card-title[href]',
+        );
+        if (first) {
+          event.preventDefault();
+          first.focus();
+        }
+      }
       if (event.key === 'Escape' && input.value) {
         event.preventDefault();
         input.value = '';
@@ -695,6 +735,43 @@
       filter();
       input.focus();
     });
+    // On Back without a live page, restore only a still-published group. Never save search text.
+    if (ranked.length && deviceOrdered) {
+      const key = ui.id + '-category';
+      if (
+        !location.hash &&
+        performance.getEntriesByType('navigation')[0]?.type === 'back_forward'
+      ) {
+        const anchor = history.state?.[key];
+        const item = anchor && items.find((item) => item.heading.dataset.pagenestAnchor === anchor);
+        if (item) select.value = String(item.index);
+      }
+      root.addEventListener('click', (event) => {
+        if (
+          event.defaultPrevented ||
+          event.metaKey ||
+          event.ctrlKey ||
+          event.shiftKey ||
+          event.altKey ||
+          !event.target.closest('.pagenest-resource-card-title[href]') ||
+          location.hash
+        )
+          return;
+        const state = history.state;
+        if (state !== null && Object.getPrototypeOf(state) !== Object.prototype) return;
+        const item = items.find((item) => String(item.index) === select.value);
+        const anchor = item?.heading.dataset.pagenestAnchor;
+        if (anchor === state?.[key]) return;
+        try {
+          const next = { ...state };
+          if (anchor) next[key] = anchor;
+          else delete next[key];
+          history.replaceState(next, '');
+        } catch {
+          // A restricted history API must not interfere with native links.
+        }
+      });
+    }
     filter();
     function follow() {
       let id;

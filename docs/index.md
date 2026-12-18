@@ -1,6 +1,8 @@
 # PageNest Companion 文档
 
-本文档随源码维护；当前源码版本为 **1.12.2**。本版更新见 [更新记录](../CHANGELOG.md)，安装包与发行状态以仓库 **Releases** 为准。
+当前源码版本为 **1.12.7**。本版更新见 [更新记录](../CHANGELOG.md#1127)，安装包与发行状态以仓库 **Releases** 为准。
+
+[查找和打开工具](USAGE.md#查找和打开工具) · [管理本机阅读记录](USAGE.md#我的阅读与独立内容导览) · [English quick start and release highlights](../README.md#english-quick-start)
 
 ## 使用与站点配置
 

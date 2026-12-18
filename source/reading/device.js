@@ -102,6 +102,32 @@ addEventListener(
 );
 const deviceViews = [...document.querySelectorAll('[data-pn-device]')];
 let deviceMessage = '';
+function confirmDeviceDisable(view, toggle, disable) {
+  const prompt = node('dialog', undefined, 'pn-reading-confirm');
+  const message = t.confirmDeviceDisable || t.clear + '?';
+  toggle.focus({ preventScroll: true });
+  if (!prompt.showModal) {
+    if (confirm(message)) disable();
+    return;
+  }
+  const explanation = node('p', message);
+  explanation.id = view.id + '-confirm';
+  prompt.setAttribute('aria-labelledby', explanation.id);
+  const actions = node('div', undefined, 'pn-reading-actions');
+  const cancel = button(t.cancel, () => prompt.close());
+  cancel.autofocus = true;
+  actions.append(
+    cancel,
+    button(t.disableAndClear || t.clear, () => {
+      prompt.close();
+      disable();
+    }),
+  );
+  prompt.append(explanation, actions);
+  prompt.addEventListener('close', () => prompt.remove(), { once: true });
+  view.append(prompt);
+  prompt.showModal();
+}
 async function renderDevice(nextFocus) {
   const generation = ++resolving;
   const focused = document.activeElement;
@@ -110,6 +136,9 @@ async function renderDevice(nextFocus) {
   const findControl = (root) => root.querySelector(`[data-pn-focus="${CSS.escape(focusKey)}"]`);
   deviceViews.forEach((view) => {
     const managementOpen = view.querySelector('.pn-reading-management')?.open;
+    const inDialog = !view.hidden && view.closest('.pn-reading-dialog[open]');
+    const previousHeight =
+      inDialog && view.querySelector('[data-pn-device-list]')?.getBoundingClientRect().height;
     view.replaceChildren();
     const label = node('label', undefined, 'pn-reading-consent'),
       toggle = node('input');
@@ -118,9 +147,9 @@ async function renderDevice(nextFocus) {
     toggle.checked = device.enabled;
     toggle.disabled = !storageOK;
     label.append(toggle, document.createTextNode(' ' + t.consent));
-    toggle.addEventListener('change', () => {
+    const setEnabled = (enabled) => {
       deviceGeneration++;
-      device = { enabled: toggle.checked, items: toggle.checked ? device.items : [] };
+      device = { enabled, items: enabled ? device.items : [] };
       if (persist()) {
         remember();
         deviceMessage = !storageOK
@@ -130,6 +159,12 @@ async function renderDevice(nextFocus) {
             : t.deviceDisabled;
       } else deviceMessage = t.unavailable;
       renderDevice();
+    };
+    toggle.addEventListener('change', () => {
+      if (!toggle.checked && device.items.length) {
+        toggle.checked = true;
+        confirmDeviceDisable(view, toggle, () => setEnabled(false));
+      } else setEnabled(toggle.checked);
     });
     const feedback = node('p', deviceMessage, 'pn-reading-hint');
     feedback.setAttribute('role', 'status');
@@ -164,7 +199,19 @@ async function renderDevice(nextFocus) {
     if (device.enabled && device.items.length) {
       loading = node('p', t.loading);
       loading.setAttribute('role', 'status');
-      content.append(loading);
+      if (inDialog) {
+        // Keep scroll position without leaving unverified links in the dialog.
+        const pending = node('div', undefined, 'pn-reading-pending');
+        const later = view.closest('.pn-reading')?.dataset.pnView === 'later';
+        const count = later
+          ? device.items.filter((item) => item.later).length
+          : device.items.length;
+        pending.style.minHeight = previousHeight
+          ? `${previousHeight}px`
+          : `min(${count * 5}em, 60dvh)`;
+        pending.append(loading);
+        content.append(pending);
+      } else content.append(loading);
     }
     if (view !== focusedView || !focusKey) return;
     const replacement = findControl(view);
@@ -198,32 +245,37 @@ async function renderDevice(nextFocus) {
       const content = view.querySelector('[data-pn-device-list]');
       const restore = content.contains(document.activeElement);
       content.replaceChildren();
+      // Opening a dialog or returning to this tab always runs a fresh public check.
+      if (view.hidden || view.closest('.pn-reading-dialog:not([open])')) return;
       const later = view.closest('.pn-reading')?.dataset.pnView === 'later';
       const items = device.items.filter((item) => !later || item.later);
       const list = node('ul', undefined, 'pn-reading-device-items');
+      const dates = new Intl.DateTimeFormat(document.documentElement.lang || undefined, {
+        month: 'short',
+        day: 'numeric',
+      });
       items.forEach((item, index) => {
         const current = live.get(item.id),
           li = node('li'),
-          body = node('div', undefined, 'pn-reading-item-body'),
-          link = node('a', current.title);
+          link = node('a', undefined, 'pn-reading-item-body');
         link.dataset.pnFocus = 'article-' + item.id;
+        link.setAttribute('aria-label', current.title);
         link.href = safeUrl(
           current.url +
             (current.headings.includes(item.anchor) ? '#' + encodeURIComponent(item.anchor) : ''),
         );
-        if (!later && index === 0) {
+        const resume = !later && index === 0;
+        if (resume) {
           li.classList.add('pn-reading-continue');
-          body.append(node('span', t.continue, 'pn-reading-kicker'));
+          link.append(node('span', t.continue, 'pn-reading-kicker'));
         }
-        const date = node(
-          'time',
-          new Intl.DateTimeFormat(document.documentElement.lang || undefined, {
-            month: 'short',
-            day: 'numeric',
-          }).format(item.time),
-        );
+        const date = node('time', dates.format(item.time));
         date.dateTime = new Date(item.time).toISOString();
-        body.append(link, date);
+        link.setAttribute(
+          'aria-description',
+          resume ? t.continue + ' ' + date.textContent : date.textContent,
+        );
+        link.append(node('span', current.title, 'pn-reading-item-title'), date);
         const remove = button(t.remove, () => {
           const neighbor = items[index + 1] || items[index - 1];
           deviceGeneration++;
@@ -234,7 +286,7 @@ async function renderDevice(nextFocus) {
         });
         remove.dataset.pnFocus = 'remove-' + item.id;
         remove.setAttribute('aria-label', t.remove + ': ' + current.title);
-        li.append(body, remove);
+        li.append(link, remove);
         list.append(li);
       });
       content.append(items.length ? list : node('p', t.empty, 'pn-reading-empty'));

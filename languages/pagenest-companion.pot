@@ -1442,6 +1442,14 @@ msgstr ""
 msgid "Tools keep their own access controls; this page does not run or repair them."
 msgstr ""
 
+#: modules/reading/bootstrap.php:556
+msgid "Turn off and clear"
+msgstr ""
+
+#: modules/reading/bootstrap.php:552
+msgid "Turn off reading history on this device? This clears Recent reading and Read later in this browser. Your account records will stay unchanged."
+msgstr ""
+
 #: modules/series-settings.php:132
 msgid "Unavailable directory. The saved ID is retained; choose a public page or clear it to unlink."
 msgstr ""

@@ -119,6 +119,82 @@ for (const width of [390, 1440]) {
         await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1),
       ).toBe(true);
     });
+    test('directory filtering keeps the field still and Enter focuses the first link', async ({
+      page,
+    }) => {
+      await page.goto('/resources-ordered.html');
+      // A second, unrelated widget may use the same class or button data.
+      await page.evaluate(() => {
+        const bar = document.createElement('div');
+        bar.className = 'pagenest-resource-filter-bar';
+        bar.id = 'other-widget';
+        bar.hidden = true;
+        bar.innerHTML = '<button data-scene="mobile">Other</button>';
+        document.querySelector('main').append(bar);
+      });
+      await expect(page.locator('#other-widget')).toBeHidden();
+      await expect(page.locator('#other-widget button')).not.toHaveAttribute('aria-pressed');
+      const root = page.locator('[data-pagenest-content="resources"]');
+      await root.getByRole('button', { name: 'Search and filter' }).press('Enter');
+      const search = root.getByRole('searchbox');
+      const top = (await search.boundingBox()).y;
+      await search.fill('hall');
+      expect((await search.boundingBox()).y).toBeCloseTo(top);
+      await search.dispatchEvent('keydown', { key: 'Enter', isComposing: true });
+      await expect(search).toBeFocused();
+      await search.dispatchEvent('keydown', { key: 'Escape', isComposing: true });
+      await expect(search).toHaveValue('hall');
+      await search.press('Enter');
+      const title = root.getByRole('link', { name: 'Hall', exact: true });
+      await expect(title).toBeFocused();
+      await expect(title).toHaveAttribute('href', 'https://fixture.example/hall');
+      await page.setViewportSize({ width: width < 768 ? 1440 : 390, height: 900 });
+      await expect(
+        root.locator('button[data-scene="' + (width < 768 ? 'desktop' : 'mobile') + '"]'),
+      ).toHaveAttribute('aria-pressed', 'true');
+      await expect(title).toBeFocused();
+      await search.fill('unmatched term');
+      await search.press('Enter');
+      await expect(search).toBeFocused();
+      await expect(root.locator('.pagenest-resource-empty')).toBeVisible();
+      const writes = await search.evaluate((field) => {
+        const observer = new MutationObserver(() => {});
+        observer.observe(field.closest('[data-pagenest-content]'), {
+          subtree: true,
+          childList: true,
+          attributes: true,
+          characterData: true,
+        });
+        field.value += ' ';
+        field.dispatchEvent(new Event('input', { bubbles: true }));
+        const count = observer.takeRecords().length;
+        observer.disconnect();
+        return count;
+      });
+      expect(writes).toBe(0);
+    });
+    test('directory Back restores the selected group without saving the search', async ({
+      page,
+    }) => {
+      await page.goto('/resources-ordered.html');
+      const root = page.locator('[data-pagenest-content="resources"]');
+      await root.getByRole('button', { name: 'Search and filter' }).click();
+      const select = root.getByRole('combobox', { includeHidden: true });
+      await select.selectOption('0');
+      await root.getByRole('searchbox').fill('public facility');
+      await page.evaluate(() => history.replaceState({ other: true }, ''));
+      await page.route('https://fixture.example/hall', (route) => route.fulfill({ body: 'Hall' }));
+      await root.getByRole('link', { name: 'Hall', exact: true }).click();
+      await page.goBack();
+      await expect(select).toHaveValue('0');
+      expect(await page.evaluate(() => history.state.other)).toBe(true);
+      expect(await page.evaluate(() => JSON.stringify(history.state))).not.toContain(
+        'public facility',
+      );
+      await expect(root.locator('.pagenest-resource-card:visible')).toHaveCount(1);
+      await page.reload();
+      await expect(select).toHaveValue('');
+    });
     test('device order moves section ranges, preserves source card order and filter identity', async ({
       page,
     }) => {
