@@ -29,6 +29,7 @@ let device = { enabled: false, items: [] },
   storageOK = true,
   resolving = 0,
   deviceGeneration = 0,
+  removal = null,
   sync = null;
 function readDevice() {
   try {
@@ -69,6 +70,7 @@ function persist() {
 readDevice();
 function remember(later = false) {
   if (!device.enabled || !cfg.current || !storageOK) return false;
+  forgetRemoval();
   deviceGeneration++;
   const old = device.items.find((item) => item.id === cfg.current.id);
   const body = document.querySelector('.pagenest-article-body, .entry-content');
@@ -102,12 +104,12 @@ addEventListener(
 );
 const deviceViews = [...document.querySelectorAll('[data-pn-device]')];
 let deviceMessage = '';
-function confirmDeviceDisable(view, toggle, disable) {
+function confirmDeviceChange(view, opener, message, action, commit) {
+  removal?.controller?.abort();
   const prompt = node('dialog', undefined, 'pn-reading-confirm');
-  const message = t.confirmDeviceDisable || t.clear + '?';
-  toggle.focus({ preventScroll: true });
+  opener.focus({ preventScroll: true });
   if (!prompt.showModal) {
-    if (confirm(message)) disable();
+    if (confirm(message)) commit();
     return;
   }
   const explanation = node('p', message);
@@ -118,15 +120,120 @@ function confirmDeviceDisable(view, toggle, disable) {
   cancel.autofocus = true;
   actions.append(
     cancel,
-    button(t.disableAndClear || t.clear, () => {
+    button(action, () => {
       prompt.close();
-      disable();
+      if (opener.isConnected) commit();
     }),
   );
   prompt.append(explanation, actions);
   prompt.addEventListener('close', () => prompt.remove(), { once: true });
   view.append(prompt);
   prompt.showModal();
+}
+
+async function resolveDevice(items, signal) {
+  const response = await fetch(safeUrl(cfg.resolve), {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ ids: items.map((item) => item.id) }),
+    credentials: 'omit',
+    cache: 'no-store',
+    signal,
+  });
+  if (!response.ok) throw Error();
+  const data = await response.json();
+  return new Map(data.items.map((item) => [item.id, item]));
+}
+
+function forgetRemoval(view) {
+  if (!removal || (view && removal.view !== view)) return;
+  removal.controller?.abort();
+  (removal.bar.closest('.pn-reading-undo-row') || removal.bar).remove();
+  removal = null;
+}
+
+function sameDevice(snapshot) {
+  try {
+    // A storage event from another tab may still be queued.
+    return (
+      storageOK &&
+      device.enabled &&
+      JSON.stringify(device) === snapshot &&
+      localStorage.getItem(key) === snapshot
+    );
+  } catch {
+    return false;
+  }
+}
+
+function offerUndo(view, item, index) {
+  const bar = node('div', undefined, 'pn-reading-undo');
+  const status = node('span');
+  status.setAttribute('role', 'status');
+  const turn = deviceGeneration;
+  const entry = { view, bar, index, snapshot: JSON.stringify(device), controller: null };
+  removal = entry;
+  const active = () =>
+    removal === entry &&
+    bar.isConnected &&
+    !document.hidden &&
+    !view.hidden &&
+    !view.closest('.pn-reading-dialog:not([open])') &&
+    turn === deviceGeneration;
+  const expire = (message) => {
+    status.textContent = message;
+    if (document.activeElement === undo) {
+      status.tabIndex = -1;
+      status.focus({ preventScroll: true });
+    }
+    undo.remove();
+  };
+  const undo = button(t.undoDeviceRemoval, async () => {
+    if (!active() || entry.controller) return;
+    if (!sameDevice(entry.snapshot)) return expire(t.deviceChanged);
+    const controller = new AbortController();
+    entry.controller = controller;
+    const timeout = setTimeout(() => controller.abort('timeout'), 15000);
+    undo.focus({ preventScroll: true });
+    undo.setAttribute('aria-disabled', 'true');
+    status.textContent = t.loading;
+    try {
+      // Validate the proposed list in one public lookup. Never write the removed
+      // ID first, and never replace the store with a captured list on success.
+      const proposed = device.items.slice();
+      proposed.splice(index, 0, item);
+      const live = await resolveDevice(proposed, controller.signal);
+      if (!active()) return;
+      if (controller.signal.aborted) throw Error();
+      if (!sameDevice(entry.snapshot)) return expire(t.deviceChanged);
+      const article = live.get(item.id);
+      if (!article) return expire(t.deviceRestricted);
+      if (!Array.isArray(article.headings) || !article.url || typeof article.title !== 'string')
+        throw Error();
+      safeUrl(article.url);
+      const filter = view.querySelector('.pn-reading-device-filter input');
+      const target = document.activeElement === undo ? 'article-' + item.id : undefined;
+      deviceGeneration++;
+      device.items.splice(index, 0, item);
+      device.items = device.items.filter((saved) => live.has(saved.id));
+      deviceMessage = persist() ? t.deviceRestored : t.unavailable;
+      renderDevice(target, filter?.value, live);
+    } catch {
+      if (active())
+        status.textContent =
+          controller.signal.aborted && controller.signal.reason !== 'timeout'
+            ? t.deviceRemoved
+            : t.undoCheckFailed;
+    } finally {
+      clearTimeout(timeout);
+      entry.controller = null;
+      undo.removeAttribute('aria-disabled');
+    }
+  });
+  undo.dataset.pnUndo = '';
+  bar.append(status, undo);
+  view.querySelector('[data-pn-device-list]').after(bar);
+  status.textContent = t.deviceRemoved;
 }
 // Only index the titles already checked for the open device tab. The rows keep
 // their original links, order and removal actions, including the real resume item.
@@ -170,7 +277,7 @@ function addDeviceFilter(content, list, initialValue) {
       if (row.hidden !== hidden) row.hidden = hidden;
       if (!hidden) matches++;
     }
-    list.hidden = !matches;
+    list.hidden = !matches && !list.querySelector('.pn-reading-undo-row');
     empty.hidden = matches > 0;
     count.textContent = query ? `${matches} / ${rows.length}` : '';
   }
@@ -201,11 +308,12 @@ function addDeviceFilter(content, list, initialValue) {
   apply();
   return input;
 }
-async function renderDevice(nextFocus, filterValue = '') {
+async function renderDevice(nextFocus, filterValue = '', verified) {
   const generation = ++resolving;
   const focused = document.activeElement;
   const focusedView = deviceViews.find((view) => view.contains(focused));
   const focusKey = nextFocus || focused?.dataset?.pnFocus;
+  forgetRemoval();
   const findControl = (root) => root.querySelector(`[data-pn-focus="${CSS.escape(focusKey)}"]`);
   deviceViews.forEach((view) => {
     const managementOpen = view.querySelector('.pn-reading-management')?.open;
@@ -236,7 +344,13 @@ async function renderDevice(nextFocus, filterValue = '') {
     toggle.addEventListener('change', () => {
       if (!toggle.checked && device.items.length) {
         toggle.checked = true;
-        confirmDeviceDisable(view, toggle, () => setEnabled(false));
+        confirmDeviceChange(
+          view,
+          toggle,
+          t.confirmDeviceDisable || t.clear + '?',
+          t.disableAndClear || t.clear,
+          () => setEnabled(false),
+        );
       } else setEnabled(toggle.checked);
     });
     const feedback = node('p', deviceMessage, 'pn-reading-hint');
@@ -253,13 +367,27 @@ async function renderDevice(nextFocus, filterValue = '') {
       const management = node('details', undefined, 'pn-reading-management');
       management.open = Boolean(managementOpen);
       const clearButton = button(t.clear, () => {
-        deviceGeneration++;
-        device.items = [];
-        persist();
-        deviceMessage = storageOK ? t.deviceCleared : t.unavailable;
-        renderDevice();
+        if (!device.items.length) return;
+        const snapshot = JSON.stringify(device);
+        const message = (t.confirmDeviceClear || t.clear + '?').replace(
+          '%s',
+          String(device.items.length),
+        );
+        confirmDeviceChange(view, clearButton, message, t.clear, () => {
+          if (!sameDevice(snapshot)) {
+            readDevice();
+            deviceMessage = storageOK ? t.deviceChanged : t.unavailable;
+          } else {
+            clearTimeout(scrollTimer);
+            deviceGeneration++;
+            device.items = [];
+            deviceMessage = persist() ? t.deviceCleared : t.unavailable;
+          }
+          renderDevice();
+        });
       });
       clearButton.dataset.pnFocus = 'clear';
+      if (!device.items.length) clearButton.setAttribute('aria-disabled', 'true');
       management.append(node('summary', t.manage), clearButton, node('p', t.deviceHelp));
       view.append(management);
     } else {
@@ -297,20 +425,16 @@ async function renderDevice(nextFocus, filterValue = '') {
   });
   if (!device.enabled || !device.items.length) return;
   try {
-    const response = await fetch(safeUrl(cfg.resolve), {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ ids: device.items.map((item) => item.id) }),
-      credentials: 'omit',
-      cache: 'no-store',
-    });
-    if (!response.ok) throw Error();
-    const data = await response.json();
+    const live = verified || (await resolveDevice(device.items));
     if (generation !== resolving || !device.enabled) return;
-    const live = new Map(data.items.map((item) => [item.id, item]));
+    if (removal && !sameDevice(removal.snapshot)) {
+      readDevice();
+      renderDevice();
+      return;
+    }
     // Invalid or newly restricted articles are removed without retaining titles or URLs.
     device.items = device.items.filter((item) => live.has(item.id));
-    if (!persist()) {
+    if (!verified && !persist()) {
       renderDevice();
       return;
     }
@@ -350,14 +474,24 @@ async function renderDevice(nextFocus, filterValue = '') {
         );
         link.append(node('span', current.title, 'pn-reading-item-title'), date);
         const remove = button(t.remove, () => {
-          const visible = [...list.querySelectorAll('li:not([hidden]) button')];
+          const original = device.items.findIndex((saved) => saved.id === item.id);
+          if (!remove.isConnected || original < 0 || !sameDevice(JSON.stringify(device))) {
+            readDevice();
+            renderDevice();
+            return;
+          }
+          const removed = device.items[original];
+          const visible = [...list.querySelectorAll('li:not([hidden]) button[data-pn-focus]')];
           const position = visible.indexOf(remove);
           const neighbor = visible[position + 1] || visible[position - 1];
+          if (item.id === cfg.current?.id) clearTimeout(scrollTimer);
           deviceGeneration++;
           device.items = device.items.filter((saved) => saved.id !== item.id);
-          persist();
+          const saved = persist();
+          deviceMessage = saved ? '' : t.unavailable;
           const target = neighbor?.dataset.pnFocus || (filter?.value ? 'filter' : 'consent');
           renderDevice(document.activeElement === remove ? target : undefined, filter?.value);
+          if (saved && t.undoDeviceRemoval) offerUndo(view, removed, original);
         });
         remove.dataset.pnFocus = 'remove-' + item.id;
         remove.setAttribute('aria-label', t.remove + ': ' + current.title);
@@ -365,6 +499,18 @@ async function renderDevice(nextFocus, filterValue = '') {
         list.append(li);
       });
       const filter = addDeviceFilter(content, list, filterValue);
+      // Leave the undo action in the vacated row, outside the title filter's
+      // result set. Another tap here must not remove the next article.
+      if (removal?.view === view && items.length) {
+        const row = node('li', undefined, 'pn-reading-undo-row');
+        const preceding = device.items
+          .slice(0, removal.index)
+          .filter((item) => !later || item.later);
+        row.setAttribute('role', 'presentation');
+        row.append(removal.bar);
+        list.insertBefore(row, list.children[preceding.length] || null);
+        list.hidden = false;
+      }
       content.append(items.length ? list : node('p', t.empty, 'pn-reading-empty'));
       if (restore) {
         const target = findControl(content);

@@ -79,6 +79,7 @@
     }
   };
   const states = [];
+  const itemKey = (item) => `${item.kind || 'comment_reply'}:${item.id}`;
   const invalidateOthers = (root) =>
     states.forEach((state) => {
       if (state.root !== root) state.purge();
@@ -109,6 +110,13 @@
     const status = root.querySelector('[data-pn-notifications-status]');
     const result = root.querySelector('[data-pn-notifications-result]');
     const load = root.querySelector('[data-pn-notifications-load]');
+    const panel = root.closest('.pn-notifications-dialog');
+    const position = make('span');
+    position.className = 'pn-notifications-position';
+    const clearResult = () => {
+      result.replaceChildren();
+      position.remove();
+    };
     const actions = make('div');
     actions.className = 'pn-notifications-actions';
     load.before(actions);
@@ -116,6 +124,7 @@
     let generation = 0;
     let controller;
     let filter = 'all';
+    let currentPage = 1;
     let settingsOpen = false;
     const rememberSettings = () => {
       const current = result.querySelector('details');
@@ -131,7 +140,8 @@
       generation++;
       controller?.abort();
       controller = null;
-      result.replaceChildren();
+      clearResult();
+      currentPage = 1;
       settingsOpen = false;
       status.replaceChildren();
       root.removeAttribute('aria-busy');
@@ -181,12 +191,21 @@
         return;
       }
       if (error.status === 403) invalidateOthers(root);
-      result.replaceChildren();
+      clearResult();
       status.textContent = error.status === 403 ? t.off : t.error;
     };
     const run = async (operation) => {
       clearCount();
       const token = ++generation;
+      const initialFocus = document.activeElement;
+      const active = () => token === generation && !document.hidden && (!panel || panel.open);
+      const focus = (target) => {
+        // A slow refresh must not pull focus back from Close or another panel.
+        if (!active() || ![document.body, panel, initialFocus].includes(document.activeElement))
+          return;
+        if (target === load) load.disabled = false;
+        target.focus();
+      };
       root.setAttribute('aria-busy', 'true');
       load.disabled = true;
       result.querySelectorAll('button, input').forEach((element) => {
@@ -194,9 +213,12 @@
       });
       status.textContent = t.loading;
       try {
-        await operation(() => token === generation && !document.hidden);
+        await operation(active, focus);
       } catch (error) {
-        if (token === generation && error.name !== 'AbortError') fail(error);
+        if (active() && error.name !== 'AbortError') {
+          fail(error);
+          focus(load);
+        }
       } finally {
         if (token === generation) {
           root.removeAttribute('aria-busy');
@@ -204,9 +226,19 @@
         }
       }
     };
+    const readingTarget = (index) =>
+      result.querySelectorAll('[data-notification-key] a')[index] ||
+      (filter === 'unread' && result.querySelector('[data-pn-filter="unread"]')) ||
+      load;
     const render = (data) => {
       rememberSettings();
-      result.replaceChildren();
+      clearResult();
+      currentPage = data.page;
+      if (panel && (data.pages > 1 || filter === 'unread')) {
+        position.textContent = filter === 'unread' ? t.unread + ' · ' : '';
+        make('span', `${data.page} / ${data.pages}`, position).dir = 'ltr';
+        panel.querySelector('[data-pn-close-notifications]').before(position);
+      }
       load.textContent = t.refresh;
       status.textContent = `${t.recent} ${data.recentUnread}`;
       displayCount(data.recentUnread);
@@ -227,13 +259,13 @@
         const enabled = choice.checked;
         choice.disabled = true;
         invalidateOthers(root);
-        run(async (active) => {
+        run(async (active, focus) => {
           await request('/preference', { enabled });
           if (!active()) return;
           invalidateOthers(root);
           data.enabled = enabled;
           render(data);
-          result.querySelector('details input')?.focus();
+          focus(result.querySelector('details input'));
           status.textContent = t.saved;
         });
       });
@@ -253,15 +285,13 @@
         option.setAttribute('aria-pressed', String(filter === value));
       });
       const unread = data.items.filter((item) => !item.read);
-      const markItems = (items, focusKey) => {
+      const markItems = (items, index) => {
         invalidateOthers(root);
-        run(async (active) => {
+        run(async (active, focus) => {
           let failure;
           try {
-            await request(
-              items.length === 1 && focusKey ? '/read' : '/read-page',
-              items.length === 1 && focusKey ? items[0] : { items },
-            );
+            if (index === undefined) await request('/read-page', { items });
+            else await request('/read', items[0]);
           } catch (error) {
             if (
               error.status === 401 ||
@@ -275,18 +305,21 @@
           if (!active()) return;
           invalidateOthers(root);
           rememberSettings();
-          result.replaceChildren();
+          clearResult();
           const latest = await request(`?page=${data.page}`);
           if (!active()) return;
           render(latest);
           if (failure) status.textContent = t.partial || t.error;
-          const focusTarget = focusKey
-            ? result.querySelector(`[data-notification-key="${focusKey}"] a`) || load
-            : result.querySelector('[data-pn-mark-page]:not(:disabled)') ||
-              result.querySelector('[aria-pressed="true"]') ||
-              load;
-          if (focusTarget === load) load.disabled = false;
-          focusTarget.focus();
+          // The server already clamps an exhausted page. Never re-arm a batch
+          // action with a different set of IDs when the reader presses Enter again.
+          const last = latest.items.length - 1;
+          let next = latest.page < data.page ? last : 0;
+          if (index !== undefined && latest.page === data.page) {
+            const keys = latest.items.map(itemKey);
+            const neighbor = data.items.slice(index).find((item) => keys.includes(itemKey(item)));
+            next = neighbor ? keys.indexOf(itemKey(neighbor)) : Math.min(index, last);
+          }
+          focus(readingTarget(next));
         });
       };
       const batch = button(t.batch || 'Mark this page as read', controls, () =>
@@ -296,13 +329,12 @@
       batch.disabled = !unread.length;
       if (!data.items.length) make('p', t.empty, result);
       const list = make('ul', '', result);
-      data.items.forEach((item) => {
+      data.items.forEach((item, index) => {
         const row = make('li', '', list);
         row.dataset.read = String(item.read);
         row.dataset.notificationId = String(item.id);
         const kind = item.kind || 'comment_reply';
-        const key = `${kind}:${item.id}`;
-        row.dataset.notificationKey = key;
+        row.dataset.notificationKey = itemKey(item);
         const content = make('div', '', row);
         const link = make('a', `${item.author} — ${item.title}`, content);
         link.href = safeURL(item.url) || '#';
@@ -319,35 +351,34 @@
           ? ''
           : ` · ${date.toLocaleString(document.documentElement.lang || undefined, { year: 'numeric', month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit' })}`;
         if (!item.read) {
-          const mark = button(t.mark, row, () => {
-            mark.disabled = true;
-            markItems([{ kind, id: item.id }], key);
-          });
+          button(t.mark, row, () => markItems([{ kind, id: item.id }], index));
         }
       });
       const nav = make('nav', '', result);
       nav.setAttribute('aria-label', t.load);
-      const previous = button(t.previous, nav, () => fetchPage(data.page - 1));
+      const previous = button(t.previous, nav, () => fetchPage(data.page - 1, 'page'));
       previous.disabled = data.page <= 1;
       make('span', `${data.page} / ${data.pages}`, nav).dir = 'ltr';
-      const next = button(t.next, nav, () => fetchPage(data.page + 1));
+      const next = button(t.next, nav, () => fetchPage(data.page + 1, 'page'));
       next.disabled = data.page >= data.pages;
     };
-    const fetchPage = (page = 1, focusFilter = '') =>
-      run(async (active) => {
+    const fetchPage = (page = 1, destination = '') =>
+      run(async (active, focus) => {
         rememberSettings();
-        result.replaceChildren();
+        clearResult();
+        currentPage = page;
         const data = await request(`?page=${page}`);
         if (active()) {
           render(data);
-          if (focusFilter) result.querySelector(`[data-pn-filter="${focusFilter}"]`)?.focus();
+          if (destination === 'page') focus(readingTarget(0));
+          else if (destination) focus(result.querySelector('[aria-pressed="true"]'));
         }
       });
     load.hidden = false;
     if (!config.nonce) {
       load.hidden = true;
       loginPrompt();
-    } else load.addEventListener('click', () => fetchPage());
+    } else load.addEventListener('click', () => fetchPage(currentPage, 'page'));
     states.push({ root, purge, fetchPage, sessionExpired });
   });
   const dialog = document.querySelector('.pn-notifications-dialog');
@@ -363,6 +394,8 @@
       open.hidden = false;
       open.addEventListener('click', () => {
         if (!dialog.open) {
+          // A rapid reopen can precede the previous dialog's queued close event.
+          state?.purge(true);
           // WebKit can leave focus on the page after a click. Give the native dialog a return target.
           open.focus({ preventScroll: true });
           dialog.showModal();

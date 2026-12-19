@@ -593,6 +593,217 @@ test('filters paginate within the current window and page read sends typed ident
   await expect(page.getByRole('button', { name: text.batch, exact: true })).toBeDisabled();
 });
 
+async function pagedInbox(page, count, options = {}) {
+  const items = Array.from({ length: count }, (_, i) => ({
+    id: i === 4 ? 4 : i + 1,
+    kind: i % 5 === 4 ? 'paragraph_comment' : 'comment_reply',
+    author: 'Reader',
+    title: `Article ${i + 1}`,
+    url: origin + `/#block-${i + 1}`,
+    created: '2026-12-10T12:00:00Z',
+    read: false,
+  }));
+  // Recompute from the requested identities and clamp the page just like the list endpoint.
+  const state = await fixture(page, {
+    ...options,
+    listResponse: ({ filter, pageNumber, enabled }) => {
+      const marked = state.calls.flatMap(({ body }) => body?.items || (body?.kind ? [body] : []));
+      for (const item of items)
+        item.read = marked.some((x) => x.kind === item.kind && x.id === item.id);
+      const pending = items.filter((x) => !x.read);
+      const shown = filter === 'unread' ? pending : items;
+      const pages = Math.max(1, Math.ceil(shown.length / 10));
+      const index = Math.min(pageNumber, pages);
+      return {
+        items: shown.slice((index - 1) * 10, index * 10),
+        page: index,
+        pages,
+        filter,
+        enabled,
+        recentUnread: pending.length,
+      };
+    },
+  });
+  await page.locator('[data-pn-open-notifications]').click();
+  await page.locator('dialog summary').click();
+  const unread = page.locator('[data-pn-filter="unread"]');
+  await unread.click();
+  await expect(unread).toBeFocused();
+  return {
+    ...state,
+    items,
+    unread,
+    rows: page.locator('dialog li'),
+    next: page.locator('dialog nav button').last(),
+    batch: page.locator('[data-pn-mark-page]'),
+  };
+}
+
+for (const batch of [false, true]) {
+  test(`unread last page contracts without another read or an extra lookup (${batch ? 'page' : 'single'})`, async ({
+    page,
+  }) => {
+    const view = await pagedInbox(page, 21);
+    await view.next.press('Enter');
+    await expect(view.rows.first().locator('a')).toBeFocused();
+    await expect(view.rows.first()).toHaveAttribute('data-notification-key', 'comment_reply:11');
+    await view.next.press('Enter');
+    await expect(view.rows).toHaveCount(1);
+    await expect(view.rows.locator('a')).toBeFocused();
+    const start = view.calls.length;
+    await (batch ? view.batch : view.rows.locator('button')).press('Enter');
+    await expect(page.locator('dialog nav span')).toHaveText('2 / 2');
+    await expect(view.rows).toHaveCount(10);
+    await expect(view.rows.last().locator('a')).toBeFocused();
+    await expect(view.rows.last()).toHaveAttribute('data-notification-key', 'paragraph_comment:20');
+    await expect(view.unread).toHaveAttribute('aria-pressed', 'true');
+    await expect(page.locator('dialog details')).toHaveAttribute('open', '');
+    await expect(page.locator('dialog input')).toBeChecked();
+    await expect(page.locator('[data-pn-notifications-status]')).toHaveText(`${text.recent} 20`);
+    const sent = { kind: 'comment_reply', id: 21 };
+    expect(view.calls.slice(start)).toEqual([
+      {
+        url: origin + '/wp-json/pagenest/v1/notifications/' + (batch ? 'read-page' : 'read'),
+        body: batch ? { items: [sent] } : sent,
+      },
+      { url: origin + '/wp-json/pagenest/v1/notifications?page=3&filter=unread', body: null },
+    ]);
+    await page.evaluate(() => {
+      const p = document.createElement('p');
+      p.id = 'block-20';
+      p.textContent = 'Original paragraph';
+      document.body.prepend(p);
+    });
+    await page.keyboard.press('Enter');
+    await expect(page.locator('dialog')).not.toBeVisible();
+    await expect(page.locator('#block-20')).toBeFocused();
+    await expect(page.locator('[data-pn-notifications-result]')).toBeEmpty();
+    expect(view.calls).toHaveLength(start + 2);
+  });
+}
+
+test('unread removal follows the next typed identity even after a new arrival', async ({
+  page,
+}) => {
+  const view = await pagedInbox(page, 14, { delayedRead: true });
+  const mark = view.rows.nth(3).locator('button');
+  await mark.evaluate((button) => {
+    button.click();
+    button.click();
+  });
+  await expect.poll(() => view.calls.filter((c) => c.body).length).toBe(1);
+  view.items.unshift({ ...view.items[0], id: 90, title: 'Just arrived' });
+  view.release();
+  const next = page.locator('[data-notification-key="paragraph_comment:4"] a');
+  await expect(next).toBeFocused();
+  await expect(page.locator('[data-notification-key="comment_reply:4"]')).toHaveCount(0);
+  expect(view.calls.filter((c) => c.body).map((c) => c.body)).toEqual([
+    { kind: 'comment_reply', id: 4 },
+  ]);
+  await expect(view.rows.first()).toContainText('Just arrived');
+  await view.next.click();
+  await expect(view.rows.first().locator('a')).toBeFocused();
+  await page.locator('dialog nav button').first().press('Enter');
+  await expect(view.rows.first()).toContainText('Just arrived');
+  await expect(view.rows.first().locator('a')).toBeFocused();
+});
+
+test('marking a full unread page leaves the replacement page untouched, then reaches a real empty state', async ({
+  page,
+}) => {
+  const view = await pagedInbox(page, 11);
+  await view.batch.press('Enter');
+  await expect(view.rows).toHaveCount(1);
+  await expect(view.rows.locator('a')).toBeFocused();
+  await expect(view.rows.first()).toHaveAttribute('data-notification-key', 'comment_reply:11');
+  expect(view.calls.filter((c) => c.body).map((c) => c.body)).toEqual([
+    { items: view.items.slice(0, 10).map(({ id, kind }) => ({ kind, id })) },
+  ]);
+  await view.rows.locator('button').press('Enter');
+  await expect(view.unread).toBeFocused();
+  await expect(view.rows).toHaveCount(0);
+  await expect(page.getByText(text.empty)).toBeVisible();
+  await expect(view.batch).toBeDisabled();
+  await page.locator('[data-pn-filter="all"]').click();
+  await expect(view.rows).toHaveCount(10);
+  await expect(view.rows.locator('button')).toHaveCount(0);
+});
+
+test('a failed page lookup retries the same unread page and does not steal focus from Close', async ({
+  page,
+}) => {
+  const view = await pagedInbox(page, 12);
+  view.setError(503, 'notifications_storage');
+  await view.next.press('Enter');
+  await expect(page.locator('[data-pn-notifications-status]')).toHaveText(text.error);
+  const retry = page.locator('dialog [data-pn-notifications-load]');
+  await expect(retry).toBeFocused();
+  await expect(page.locator('dialog li')).toHaveCount(0);
+  view.setError(200);
+  let resume;
+  const held = new Promise((resolve) => {
+    resume = resolve;
+  });
+  const endpoint = '**/notifications?page=2&filter=unread';
+  await page.route(
+    endpoint,
+    async (route) => {
+      await held;
+      await route.fallback();
+    },
+    { times: 1 },
+  );
+  const request = page.waitForRequest(endpoint);
+  await retry.press('Enter');
+  await request;
+  const close = page.locator('[data-pn-close-notifications]');
+  await close.focus();
+  resume();
+  await expect(view.rows).toHaveCount(2);
+  await expect(view.unread).toHaveAttribute('aria-pressed', 'true');
+  await expect(page.locator('dialog details')).toHaveAttribute('open', '');
+  await expect(close).toBeFocused();
+  expect(view.calls.filter((c) => c.url.endsWith('?page=2&filter=unread'))).toHaveLength(2);
+});
+
+test('a late page cannot replace a reopened unread list or restore cleared controls', async ({
+  page,
+}) => {
+  const view = await pagedInbox(page, 11);
+  await page.evaluate(() => {
+    const request = window.fetch.bind(window);
+    window.fetch = async (url, init) => {
+      if (new URL(url).searchParams.get('page') !== '2') return request(url, init);
+      const response = await request(url, { ...init, signal: undefined });
+      const parsed = await response.json();
+      await new Promise((resolve) => {
+        window.finishStale = resolve;
+      });
+      return {
+        ok: true,
+        json: async () => {
+          window.staleReturned = true;
+          return parsed;
+        },
+      };
+    };
+  });
+  await view.next.press('Enter');
+  await page.waitForFunction(() => window.finishStale);
+  // Reopen in the same task, before the previous close event is delivered.
+  await page.evaluate(() => {
+    document.querySelector('dialog').close();
+    document.querySelector('[data-pn-open-notifications]').click();
+  });
+  await expect(view.rows).toHaveCount(10);
+  await page.evaluate(() => window.finishStale());
+  await page.waitForFunction(() => window.staleReturned);
+  await expect(page.locator('dialog nav span')).toHaveText('1 / 2');
+  await expect(view.rows.first()).toHaveAttribute('data-notification-key', 'comment_reply:1');
+  await expect(page.locator('dialog details')).not.toHaveAttribute('open', '');
+  await expect(page.locator('[data-pn-close-notifications]')).toBeFocused();
+});
+
 test('partial page write failure refreshes actual state and remains explicit', async ({ page }) => {
   const { calls } = await fixture(page, { itemCount: 2 });
   let attempted = false;

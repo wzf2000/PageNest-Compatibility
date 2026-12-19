@@ -200,6 +200,14 @@
     update();
     fragments(root, items, update);
   }
+  function resourceText(english, chinese, tw = chinese) {
+    const lang = document.documentElement.lang;
+    if (/^zh-(Hant|TW|HK|MO)\b/i.test(lang)) return tw;
+    return /^zh\b/i.test(lang) ? chinese : english;
+  }
+  function searchWords(value) {
+    return value.trim().normalize('NFKC').toLocaleLowerCase().split(/\s+/).filter(Boolean);
+  }
   // A pin is only an index into this render's public registry. Never rebuild a URL from storage.
   function toolPins(root, bar, featured, cards) {
     if (!window.HTMLDialogElement?.prototype.showModal) return;
@@ -242,10 +250,7 @@
     } catch {
       return;
     }
-    const lang = document.documentElement.lang;
-    const zh = /^zh\b/i.test(lang);
-    const traditional = /^zh-(Hant|TW|HK|MO)\b/i.test(lang);
-    const text = (english, chinese, tw = chinese) => (traditional ? tw : zh ? chinese : english);
+    const text = resourceText;
     const name = text('Pinned tools', '常用工具');
     const open = make('button', 'pagenest-resource-pin-open');
     open.type = 'button';
@@ -267,7 +272,8 @@
     let shown = '';
     function update(active = filtering) {
       filtering = active;
-      const next = active ? [] : saved.filter((slug) => !tools.get(slug).card.hidden);
+      // Device groups are recommendations. A manual choice applies across them.
+      const next = active ? [] : saved;
       const signature = next.join(' ');
       if (signature === shown) return;
       shown = signature;
@@ -315,15 +321,30 @@
         'p',
         '',
         text(
-          'Choose up to four. Saved in this browser only.',
-          '最多选 4 个，仅保存在本机浏览器。',
-          '最多選 4 個，僅儲存在本機瀏覽器。',
+          'Pin up to four across device groups. Saved in this browser only.',
+          '仅存本机，最多 4 个，跨分组显示。',
+          '僅存本機，最多 4 個，跨分組顯示。',
         ),
       );
       const list = make('div', 'pagenest-resource-pin-list');
+      const finder = make('div', 'pagenest-resource-pin-finder');
+      const query = make('input');
+      query.type = 'search';
+      query.autocomplete = 'off';
+      query.placeholder = text(
+        'Search all ' + tools.size + ' tools by name',
+        '搜索全部 ' + tools.size + ' 个站内工具',
+        '搜尋全部 ' + tools.size + ' 個站內工具',
+      );
+      query.setAttribute('aria-label', query.placeholder);
+      const showAll = make('button', '', text('Show all', '显示全部', '顯示全部'));
+      showAll.type = 'button';
+      const feedback = make('p', 'pagenest-resource-pin-feedback');
+      feedback.setAttribute('role', 'status');
+      finder.append(query, showAll);
       const actions = make('div', 'pagenest-resource-pin-actions');
       const buttons = [
-        text('Clear', '清空'),
+        text('Clear pins', '清空已选', '清空已選'),
         text('Cancel', '取消'),
         text('Save', '保存', '儲存'),
       ].map((label) => {
@@ -343,14 +364,17 @@
         clear.disabled = !draft.size;
         save.disabled = [...draft].join(' ') === saved.join(' ');
       }
-      // Follow the rendered order (featured first, then the active device's groups).
+      // Keep saved and currently visible tools near the top. The editor has its own scope.
+      const ordered = new Set(saved);
       for (const card of root.querySelectorAll(
         '.pagenest-resource-card[data-resource-pin-scope]',
       )) {
         const slug = card.dataset.resourceSlug;
-        if (tools.get(slug)?.card !== card) continue;
+        if (!card.hidden && tools.get(slug)?.card === card) ordered.add(slug);
+      }
+      for (const slug of tools.keys()) ordered.add(slug);
+      for (const slug of ordered) {
         const { link } = tools.get(slug);
-        if (card.hidden && !draft.has(slug)) continue;
         const row = make('label');
         const input = make('input');
         input.type = 'checkbox';
@@ -359,20 +383,65 @@
           if (!input.checked) draft.delete(slug);
           else if (draft.size < limit) draft.add(slug);
           refresh();
+          applyQuery();
+          if (row.hidden) query.focus();
         });
         inputs.set(slug, input);
         row.append(input, make('span', '', link.textContent.trim()));
         list.append(row);
       }
-      if (!inputs.size)
-        hint.textContent = text(
-          'No eligible tools in these results.',
-          '当前筛选下没有可固定的站内工具。',
-          '目前篩選下沒有可固定的站內工具。',
-        );
+      let firstChoice;
+      function applyQuery() {
+        const words = searchWords(query.value);
+        let matches = 0;
+        firstChoice = null;
+        for (const [slug, input] of inputs) {
+          const title = tools.get(slug).link.textContent.normalize('NFKC').toLocaleLowerCase();
+          const match = words.every((word) => title.includes(word));
+          if (match) matches++;
+          if (match && !input.disabled && !firstChoice) firstChoice = input;
+          input.parentElement.toggleAttribute('hidden', !match && !input.checked);
+        }
+        showAll.hidden = !words.length;
+        feedback.hidden = !words.length;
+        const result = matches
+          ? text('Matches · ' + matches, '匹配 ' + matches + ' 项', '符合 ' + matches + ' 項')
+          : text('No matching tools', '没有匹配的工具', '沒有符合的工具');
+        feedback.textContent =
+          draft.size === limit && matches && !firstChoice
+            ? text(
+                'Unpin a tool to add another',
+                '已选满 4 个，取消一项后再选',
+                '已選滿 4 個，取消一項後再選',
+              )
+            : result +
+              (draft.size ? text(' · Pins stay visible', ' · 保留已选项', ' · 保留已選項') : '');
+      }
+      function clearQuery() {
+        query.value = '';
+        applyQuery();
+        query.focus();
+      }
+      showAll.addEventListener('click', clearQuery);
+      query.addEventListener('input', () => {
+        applyQuery();
+        list.scrollTop = 0;
+      });
+      query.addEventListener('keydown', (event) => {
+        if (event.defaultPrevented || !query.value) return;
+        const composing = event.isComposing || event.keyCode === 229;
+        if (event.key === 'Escape') {
+          event.preventDefault();
+          if (!composing) clearQuery();
+        } else if (event.key === 'Enter' && !composing && firstChoice) {
+          event.preventDefault();
+          firstChoice.focus();
+        }
+      });
       clear.addEventListener('click', () => {
         draft.clear();
         refresh();
+        applyQuery();
         cancel.focus();
       });
       cancel.addEventListener('click', () => dialog.close());
@@ -391,7 +460,12 @@
         sync();
         dialog.close();
       });
-      dialog.append(head, hint, list, actions);
+      dialog.append(head, hint);
+      if (tools.size > limit) {
+        dialog.append(finder, feedback);
+        if (window.matchMedia('(pointer: coarse)').matches) dialog.autofocus = true;
+      }
+      dialog.append(list, actions);
       dialog.addEventListener(
         'close',
         () => {
@@ -402,6 +476,7 @@
       );
       root.append(dialog);
       refresh();
+      applyQuery();
       dialog.showModal();
     });
     return update;
@@ -796,6 +871,72 @@
     root.append(directory, ...summaries);
     root.classList.add('pagenest-resource-directory-ready');
     const updatePins = ranked.length ? toolPins(root, bar, featured, cardsBySlug) : null;
+    const emptyMessage = empty.firstChild;
+    const noMatches = empty.textContent;
+    const recover = make('button', 'pagenest-resource-recover');
+    recover.type = 'button';
+    recover.hidden = true;
+    let canWiden = false;
+    if (ranked.length) empty.append(recover);
+    function firstResult() {
+      return results.querySelector(
+        '.pagenest-resource-card:not([hidden]) .pagenest-resource-card-title[href]',
+      );
+    }
+    // Offer a wider search only after a miss. Never switch the device group while typing.
+    function recovery(words) {
+      canWiden = false;
+      recover.toggleAttribute('hidden', !words.length);
+      if (!words.length) {
+        setText(emptyMessage, noMatches);
+        return;
+      }
+      let elsewhere = 0;
+      let onDevice = 0;
+      for (const item of items) {
+        for (const card of item.cards) {
+          if (!words.every((word) => searchText.get(card).includes(word))) continue;
+          elsewhere++;
+          if (!scene || [scene, 'both'].includes(card.dataset.resourceScene)) onDevice++;
+        }
+      }
+      const count = onDevice || elsewhere;
+      canWiden = count > 0;
+      const scope = onDevice
+        ? resourceText('all categories', '全部分类', '全部分類')
+        : select.value
+          ? resourceText('all devices and categories', '全部设备和分类', '全部裝置和分類')
+          : resourceText('all devices', '全部设备', '全部裝置');
+      setText(
+        emptyMessage,
+        count
+          ? resourceText(
+              'No matches in this selection',
+              '当前筛选下没有匹配项',
+              '目前篩選下沒有符合項目',
+            )
+          : noMatches,
+      );
+      setText(
+        recover,
+        count
+          ? resourceText(
+              'Show matches across ' + scope + ' (' + count + ')',
+              '查看' + scope + '的 ' + count + ' 个结果',
+              '查看' + scope + '的 ' + count + ' 個結果',
+            )
+          : resourceText('Clear search', '清除搜索', '清除搜尋'),
+      );
+      recover.onclick = () => {
+        if (count) {
+          if (!onDevice) chooseScene('');
+          select.value = '';
+        } else input.value = '';
+        filter();
+        const target = count && firstResult();
+        (target || (ui.hidden ? filterButton : input)).focus();
+      };
+    }
     let expanded = false;
     function setAria(button, name, active) {
       if (button.getAttribute(name) !== String(active)) button.setAttribute(name, String(active));
@@ -807,12 +948,7 @@
       orderSections();
       let total = 0;
       let visible = 0;
-      const words = input.value
-        .trim()
-        .normalize('NFKC')
-        .toLocaleLowerCase()
-        .split(/\s+/)
-        .filter(Boolean);
+      const words = searchWords(input.value);
       const automatic = words.length > 0 || select.value !== '' || scene !== '';
       for (const button of sceneButtons)
         setAria(button, 'aria-pressed', button.dataset.scene === scene);
@@ -902,6 +1038,7 @@
         setText(detail, scene ? device + ' · ' + message : message);
         setText(compact, [device, total].filter((part) => part !== '').join(' · '));
       } else setText(count, message);
+      if (ranked.length && !visible) recovery(words);
       empty.toggleAttribute('hidden', visible !== 0);
     }
     toggle?.addEventListener('click', () => {
@@ -920,9 +1057,7 @@
         !event.metaKey &&
         !event.shiftKey
       ) {
-        const first = results.querySelector(
-          '.pagenest-resource-card:not([hidden]) .pagenest-resource-card-title[href]',
-        );
+        const first = firstResult() || (!empty.hidden && canWiden && recover);
         if (first) {
           event.preventDefault();
           first.focus();

@@ -741,6 +741,8 @@ if (in_array('--fixture', $argv, true)) {
     // Only Hall matches a registered, public internal tool and the directory's target.
     final class DirectoryToolsFixture
     {
+        public static array $extra = [];
+
         public static function indexEntries(): array
         {
             return [
@@ -761,6 +763,7 @@ if (in_array('--fixture', $argv, true)) {
                     'canonical_url' => 'https://fixture.example/result',
                     'binding' => ['post_id' => 999],
                 ],
+                ...self::$extra,
             ];
         }
     }
@@ -781,7 +784,49 @@ if (in_array('--fixture', $argv, true)) {
     check(substr_count($pins, 'data-resource-pin-scope="10"') === 1, 'Only approved tools qualify');
     check(!str_contains($pins, 'data-resource-pin-scope="99"'), 'Spoofed pin scopes removed');
     check(pagenest_companion_content_render($pins, 10) === $pins, 'Pin projection idempotent');
+    $extraLinks = '';
+    foreach (
+        ['Desk editor', 'Phone game', 'Desk notes', 'Phone timer', 'Shared list']
+        as $i => $title
+    ) {
+        $slug = 'extra-' . $i;
+        $url = 'https://fixture.example/' . $slug;
+        $postId = 201 + $i;
+        $posts[$postId] = (object) [
+            'ID' => $postId,
+            'post_type' => 'page',
+            'post_status' => 'publish',
+            'post_password' => '',
+        ];
+        $meta[10]['_fixture_targets'][$url] = $postId;
+        DirectoryToolsFixture::$extra[] = [
+            'slug' => $slug,
+            'kind' => 'internal',
+            'canonical_url' => $url,
+            'binding' => ['post_id' => $postId],
+            'device_scene' => ['desktop', 'mobile', 'desktop', 'mobile', 'both'][$i],
+        ];
+        $extraLinks .= '<li><a href="' . $url . '">' . $title . '</a></li>';
+    }
+    add_filter(
+        'pagenest_companion_resource_entries',
+        static fn($entries) => array_merge($entries, DirectoryToolsFixture::$extra),
+        20,
+    );
+    $many = pagenest_companion_content_render(
+        str_replace(
+            '<ul><li><a href="https://fixture.example/hall">',
+            '<ul>' . $extraLinks . '<li><a href="https://fixture.example/hall">',
+            $source,
+        ),
+        10,
+    );
+    check(
+        substr_count($many, 'data-resource-pin-scope="10"') === 6,
+        'Eligible tools across devices',
+    );
     $GLOBALS['fixture_content'] = [
+        'resources-many' => $many,
         'resources-pins' => $pins,
         'resources' => $rendered,
         'resources-ordered' => $ordered,

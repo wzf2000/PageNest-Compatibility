@@ -1191,3 +1191,24 @@ msgstr "没有导入任何记录。无法读取备份文件，请选择从“我
 
 msgid "Import stopped: confirmed %1$s records; %2$s failed. The backup file could not be checked or read again. Select the complete original backup to retry."
 msgstr "导入中断：已确认 %1$s 条，失败 %2$s 条。无法重新检查或读取备份文件，请选择完整原备份重试。"
+
+msgid "Clear all reading records in this browser (%s)? This includes hidden items in Recent reading and Read later. Device memory stays on. Account records are unaffected."
+msgstr "清空此浏览器的全部 %s 条阅读记录？「最近阅读」和「稍后读」中未显示的记录也会清空。本机记忆保持开启，账号记录不受影响。"
+
+msgid "Removed one record from this device."
+msgstr "已移除 1 条本机记录"
+
+msgid "Undo removal"
+msgstr "撤销移除"
+
+msgid "Device record restored."
+msgstr "已恢复这条本机记录。"
+
+msgid "This article is no longer available. Nothing was restored."
+msgstr "文章已无法访问，未恢复记录。"
+
+msgid "Device records changed. No action was taken."
+msgstr "本机记录已变化，本次操作未生效。"
+
+msgid "Could not check the article. Try undoing again."
+msgstr "暂时无法核对文章，请重试。"

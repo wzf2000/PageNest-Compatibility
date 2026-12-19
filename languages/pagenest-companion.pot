@@ -275,6 +275,11 @@ msgstr ""
 msgid "Clear all account reading records? Device records will remain."
 msgstr ""
 
+#: modules/reading/bootstrap.php:563
+#, php-format
+msgid "Clear all reading records in this browser (%s)? This includes hidden items in Recent reading and Read later. Device memory stays on. Account records are unaffected."
+msgstr ""
+
 #: modules/reading/bootstrap.php:465
 msgid "Clear device records"
 msgstr ""
@@ -351,6 +356,10 @@ msgstr ""
 msgid "Continue reading"
 msgstr ""
 
+#: modules/reading/bootstrap.php:578
+msgid "Could not check the article. Try undoing again."
+msgstr ""
+
 #: modules/content/editor.php:295
 msgid "Could not load content. Try again."
 msgstr ""
@@ -397,6 +406,14 @@ msgstr ""
 
 #: modules/diagnostics.php:47
 msgid "Device memory needs reader consent. Private records require authentication."
+msgstr ""
+
+#: modules/reading/bootstrap.php:569
+msgid "Device record restored."
+msgstr ""
+
+#: modules/reading/bootstrap.php:574
+msgid "Device records changed. No action was taken."
 msgstr ""
 
 #: modules/reading/bootstrap.php:443
@@ -1097,6 +1114,10 @@ msgstr ""
 msgid "Remove this account record? Device records will remain."
 msgstr ""
 
+#: modules/reading/bootstrap.php:567
+msgid "Removed one record from this device."
+msgstr ""
+
 #: modules/reading/bootstrap.php:364
 msgid "Removing account records does not delete device records. A later manual merge can add them again."
 msgstr ""
@@ -1393,6 +1414,10 @@ msgstr ""
 msgid "This ID will be checked when reading settings are saved."
 msgstr ""
 
+#: modules/reading/bootstrap.php:570
+msgid "This article is no longer available. Nothing was restored."
+msgstr ""
+
 #: modules/media/quality.php:373
 msgid "This attachment changed after you opened the form. Reload and review its current text before saving."
 msgstr ""
@@ -1469,6 +1494,10 @@ msgstr ""
 #: modules/content/editor.php:185
 #, php-format
 msgid "Unavailable source #%d"
+msgstr ""
+
+#: modules/reading/bootstrap.php:568
+msgid "Undo removal"
 msgstr ""
 
 #: modules/notifications/presentation.php:184
