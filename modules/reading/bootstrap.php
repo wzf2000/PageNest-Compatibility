@@ -560,6 +560,25 @@ add_action('wp_enqueue_scripts', static function () {
                 'No matching titles. Try another keyword.',
                 'pagenest-companion',
             ),
+            'confirmDeviceClear' => __(
+                'Clear all reading records in this browser (%s)? This includes hidden items in Recent reading and Read later. Device memory stays on. Account records are unaffected.',
+                'pagenest-companion',
+            ),
+            'deviceRemoved' => __('Removed one record from this device.', 'pagenest-companion'),
+            'undoDeviceRemoval' => __('Undo removal', 'pagenest-companion'),
+            'deviceRestored' => __('Device record restored.', 'pagenest-companion'),
+            'deviceRestricted' => __(
+                'This article is no longer available. Nothing was restored.',
+                'pagenest-companion',
+            ),
+            'deviceChanged' => __(
+                'Device records changed. No action was taken.',
+                'pagenest-companion',
+            ),
+            'undoCheckFailed' => __(
+                'Could not check the article. Try undoing again.',
+                'pagenest-companion',
+            ),
         ],
     ]);
 });

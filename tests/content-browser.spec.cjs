@@ -230,6 +230,68 @@ for (const width of [390, 1440]) {
       await expect(nav).toBeHidden();
       expect(await page.evaluate(() => localStorage.length)).toBe(0);
     });
+    test('directory pin search spans device groups without changing the main filters', async ({
+      page,
+      baseURL,
+    }) => {
+      await page.route('**/resources-many.html', async (route) => {
+        const response = await route.fetch();
+        const body = (await response.text()).replaceAll('https://fixture.example', baseURL);
+        await route.fulfill({ response, body });
+      });
+      await page.goto('/resources-many.html');
+      const root = page.locator('[data-pagenest-content="resources"]');
+      const dialog = root.getByRole('dialog');
+      const open = root.getByRole('button', { name: 'Pinned tools' });
+      const query = root.locator('.pagenest-resource-controls input');
+      const target = width < 768 ? 'Desk editor' : 'Phone game';
+      const scene = root.locator(
+        'button[data-scene="' + (width < 768 ? 'mobile' : 'desktop') + '"]',
+      );
+      const recover = root.locator('.pagenest-resource-recover');
+      await root.getByRole('button', { name: 'Search and filter' }).click();
+      await query.fill(target);
+      await expect(recover).toContainText('all devices');
+      await query.press('Enter');
+      await expect(recover).toBeFocused();
+      await open.click();
+      const finder = dialog.getByRole('searchbox');
+      await expect(dialog.getByRole('checkbox')).toHaveCount(6);
+      await dialog.getByRole('checkbox', { name: 'Hall' }).check();
+      await finder.fill(target.toUpperCase());
+      await expect(dialog.getByRole('checkbox')).toHaveCount(2);
+      await finder.dispatchEvent('keydown', { key: 'Enter', isComposing: true });
+      await expect(finder).toBeFocused();
+      await finder.press('Enter');
+      await expect(dialog.getByRole('checkbox', { name: target })).toBeFocused();
+      await page.keyboard.press('Space');
+      await finder.fill('absent');
+      await expect(dialog.getByRole('checkbox', { checked: true })).toHaveCount(2);
+      await expect(dialog.getByText(/No matching tools/)).toBeVisible();
+      await finder.press('Escape');
+      await expect(finder).toHaveValue('');
+      await expect(dialog.getByRole('checkbox')).toHaveCount(6);
+      await dialog.getByRole('button', { name: 'Save' }).click();
+      await expect(open).toBeFocused();
+      await expect(query).toHaveValue(target);
+      await expect(scene).toHaveAttribute('aria-pressed', 'true');
+      await query.press('Escape');
+      const nav = root.getByRole('navigation', { name: 'Pinned on this device' });
+      await expect(nav.getByRole('link')).toHaveText(['Hall', target]);
+      await page.reload();
+      await expect(nav.getByRole('link')).toHaveText(['Hall', target]);
+      await expect(scene).toHaveAttribute('aria-pressed', 'true');
+      await root.getByRole('button', { name: 'Search and filter' }).click();
+      await query.fill(target);
+      await recover.click();
+      await expect(query).toHaveValue(target);
+      await expect(root.locator('button[data-scene=""]')).toHaveAttribute('aria-pressed', 'true');
+      await expect(root.getByRole('link', { name: target })).toBeFocused();
+      await query.fill('absent');
+      await recover.click();
+      await expect(query).toBeFocused();
+      await expect(query).toHaveValue('');
+    });
     test('device order moves section ranges, preserves source card order and filter identity', async ({
       page,
     }) => {

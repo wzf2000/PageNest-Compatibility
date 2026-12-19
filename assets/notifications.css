@@ -137,6 +137,12 @@
   font-size: 1.125em;
   line-height: 1.3;
 }
+.pn-notifications-position {
+  margin-inline-end: auto;
+  color: var(--pagenest-muted, #657169);
+  font-size: 0.875em;
+  font-variant-numeric: tabular-nums;
+}
 .pn-notifications-dialog .pn-notifications > h2 {
   display: none;
 }
@@ -149,6 +155,12 @@
 
 .pn-notifications li > div {
   min-width: 0;
+}
+.pn-notifications li:has(a:focus) {
+  background: var(--pagenest-soft, color-mix(in srgb, currentColor 6%, transparent));
+}
+.pn-notifications li a:focus {
+  scroll-margin-block: 12px;
 }
 .pn-notifications li a {
   display: block;

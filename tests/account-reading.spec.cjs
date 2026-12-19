@@ -45,6 +45,14 @@ const text = {
   cancel: 'Cancel',
   confirmDeviceDisable: 'Clear this browser only?',
   disableAndClear: 'Turn off and clear',
+  confirmDeviceClear:
+    'Clear all %s records in this browser? Device memory stays on. Account records remain.',
+  undoDeviceRemoval: 'Undo removal',
+  deviceRemoved: 'Removed one record from this device.',
+  deviceRestored: 'Device record restored.',
+  deviceRestricted: 'This article is no longer available.',
+  deviceChanged: 'Device records changed. No action was taken.',
+  undoCheckFailed: 'Could not check the article. Try undoing again.',
   deviceSummary: 'Device memory only.',
   unavailable: 'Storage unavailable',
   devicePrompt: 'Enable device memory.',
@@ -222,6 +230,25 @@ for (const width of [390, 1440]) {
     expect(calls).toEqual([{ action: '', body: undefined }]);
   });
 }
+test('device guard undo and clear never write to the account', async ({ page }) => {
+  const { calls, view, load } = await fixture(page, {
+    width: 390,
+    device: { enabled: true, items: [item(2, 0, true)] },
+    state: { enabled: true, revision: 'r1', items: [item(3)] },
+  });
+  const device = page.locator('dialog [data-pn-device]');
+  await device.locator('[data-pn-focus=remove-2]').click();
+  await device.locator('[data-pn-undo]').click();
+  await expect(device.getByRole('link', { name: 'Article 2' })).toBeVisible();
+  await device.locator('.pn-reading-management summary').click();
+  await device.locator('[data-pn-focus=clear]').click();
+  await device.locator('.pn-reading-confirm').getByText(text.clear).click();
+  expect(calls).toEqual([]);
+  await load();
+  await expect(view.getByRole('link', { name: 'Article 3' })).toBeVisible();
+  expect(calls).toEqual([{ action: '', body: undefined }]);
+});
+
 test('manual merge combines both lists and stores only minimal records on device', async ({
   page,
 }) => {

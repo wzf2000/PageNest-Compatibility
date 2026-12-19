@@ -58,6 +58,14 @@ const text = {
   confirmDeviceDisable:
     'Clear recent and later in this browser only? Account records stay unchanged.',
   disableAndClear: 'Turn off and clear',
+  confirmDeviceClear:
+    'Clear all %s records in this browser? Device memory stays on. Account records remain.',
+  undoDeviceRemoval: 'Undo removal',
+  deviceRemoved: 'Removed one record from this device.',
+  deviceRestored: 'Device record restored.',
+  deviceRestricted: 'This article is no longer available.',
+  deviceChanged: 'Device records changed. No action was taken.',
+  undoCheckFailed: 'Could not check the article. Try undoing again.',
   filterTitles: 'Filter by title',
   clearTitleFilter: 'Clear title filter',
   noMatchingTitles: 'No matching titles. Try another keyword.',
@@ -700,6 +708,256 @@ test('the device title filter uses only the checked titles in the open tab', asy
   await expect(input).toHaveValue('');
   await expect(visible).toHaveCount(6);
 });
+
+async function deviceGuardFixture(page, size = 9) {
+  await fixture(page, 390, deviceDialog);
+  const initial = {
+    enabled: true,
+    items: Array.from({ length: size }, (_, i) => ({
+      id: i + 1,
+      time: 1700000000000 - i,
+      later: i !== 0 && i !== 4,
+      anchor: 'stable',
+    })),
+  };
+  const calls = [];
+  await page.route('**/resolve', (route) => {
+    const { ids } = route.request().postDataJSON();
+    calls.push(ids);
+    return route.fulfill({
+      json: {
+        items: ids.map((id) => ({
+          id,
+          title: ([2, 4, 8].includes(id) ? 'Grid ' : 'Post ') + id,
+          url: '/article/' + id,
+          headings: ['stable'],
+        })),
+      },
+    });
+  });
+  await page.evaluate((initial) => {
+    window.PageNestReading.current = null;
+    localStorage.setItem('pagenest.reading.v1', JSON.stringify(initial));
+    window.dispatchEvent(new StorageEvent('storage'));
+  }, initial);
+  await page.locator('[data-pn-open-reading]').click();
+  const dialog = page.locator('.pn-reading-dialog');
+  const view = dialog.locator('[data-pn-device]');
+  const undo = view.locator('[data-pn-undo]');
+  const prompt = view.locator('.pn-reading-confirm');
+  const clear = view.locator('[data-pn-focus=clear]');
+  const link = (id) => view.locator('[data-pn-focus="article-' + id + '"]');
+  const remove = async (id) => {
+    await view.locator('[data-pn-focus="remove-' + id + '"]').click();
+    await expect(undo).toBeVisible();
+    await expect(view.getByText(text.loading, { exact: true })).toHaveCount(0);
+  };
+  const stored = () => page.evaluate(() => JSON.parse(localStorage.getItem('pagenest.reading.v1')));
+  await expect(link(1)).toBeVisible();
+  return { initial, calls, dialog, view, undo, prompt, clear, link, remove, stored };
+}
+
+test('device guard counts all records, keeps the filter on cancel and clears only after confirmation', async ({
+  page,
+}) => {
+  const { dialog, view, stored, remove, clear, undo, prompt, calls } =
+    await deviceGuardFixture(page);
+  await dialog.locator('[data-pn-tab=later]').click();
+  const input = view.getByRole('searchbox');
+  await input.fill('grid');
+  await remove(2);
+  await input.fill('no match');
+  await expect(view.getByText(text.noMatchingTitles)).toBeVisible();
+  const remaining = await stored();
+  const checked = calls.length;
+  await view.locator('.pn-reading-management summary').click();
+  await clear.press('Enter');
+  await expect(prompt).toContainText('all 8');
+  await expect(prompt.getByText(text.cancel)).toBeFocused();
+  await page.keyboard.press('Escape');
+  await expect(clear).toBeFocused();
+  await clear.click();
+  await prompt.getByText(text.cancel).click();
+  await expect(clear).toBeFocused();
+  await expect(input).toHaveValue('no match');
+  await expect(undo).toBeVisible();
+  expect(await stored()).toEqual(remaining);
+  expect(calls).toHaveLength(checked);
+  await clear.click();
+  await prompt.getByText(text.clear).click();
+  await expect(undo).toHaveCount(0);
+  await expect(clear).toBeFocused();
+  await expect(view.getByLabel(text.consent)).toBeChecked();
+  expect(await stored()).toEqual({ enabled: true, items: [] });
+});
+
+test('device guard restores the last removal at its full-list index and preserves metadata and filter', async ({
+  page,
+}) => {
+  const { dialog, view, stored, remove, undo, link, initial, calls } = await deviceGuardFixture(
+    page,
+    100,
+  );
+  await dialog.locator('[data-pn-tab=later]').click();
+  const input = view.getByRole('searchbox');
+  await input.fill('grid');
+  await remove(2);
+  await remove(4);
+  const expected = initial.items.filter((item) => item.id !== 2);
+  const lookups = calls.length;
+  await undo.press('Enter');
+  await expect(link(4)).toBeFocused();
+  await expect(link(4)).toHaveAttribute('href', /\/article\/4#stable$/);
+  await expect(link(2)).toHaveCount(0);
+  await expect(input).toHaveValue('grid');
+  await expect(undo).toHaveCount(0);
+  expect(calls).toHaveLength(lookups + 1);
+  expect(calls.at(-1)).toEqual(expected.map((item) => item.id));
+  expect(await stored()).toEqual({ enabled: true, items: expected });
+});
+
+test('device guard declines a stale clear when another write precedes its storage event', async ({
+  page,
+}) => {
+  const { view, clear, prompt, stored } = await deviceGuardFixture(page);
+  await view.locator('.pn-reading-management summary').click();
+  await clear.click();
+  const newer = { enabled: true, items: [{ id: 11, time: 1, later: true, anchor: 'stable' }] };
+  await page.evaluate(
+    (value) => localStorage.setItem('pagenest.reading.v1', JSON.stringify(value)),
+    newer,
+  );
+  await prompt.getByText(text.clear).click();
+  await expect(view.getByText(text.deviceChanged)).toBeVisible();
+  expect(await stored()).toEqual(newer);
+});
+
+test('device guard retries a failed check, but never restores a newly restricted article', async ({
+  page,
+}) => {
+  const { view, undo, remove, stored } = await deviceGuardFixture(page, 1);
+  await remove(1);
+  await page.route('**/resolve', (route) => route.fulfill({ status: 503, json: {} }), { times: 1 });
+  await undo.click();
+  await expect(view.getByText(text.undoCheckFailed)).toBeVisible();
+  expect(await stored()).toEqual({ enabled: true, items: [] });
+  await page.route('**/resolve', (route) => route.fulfill({ json: { items: [] } }), { times: 1 });
+  await undo.click();
+  await expect(view.getByText(text.deviceRestricted)).toBeVisible();
+  await expect(undo).toHaveCount(0);
+  expect(await stored()).toEqual({ enabled: true, items: [] });
+});
+
+test('device guard fails closed when the storage write during undo fails', async ({ page }) => {
+  const { view, remove, undo, stored } = await deviceGuardFixture(page, 1);
+  await remove(1);
+  await page.evaluate(() => {
+    Storage.prototype.setItem = () => {
+      throw Error('simulated write failure');
+    };
+  });
+  await undo.click();
+  await expect(view.getByLabel(text.consent)).toBeDisabled();
+  await expect(view).toContainText(text.unavailable);
+  await expect(undo).toHaveCount(0);
+  await expect(view.getByRole('link')).toHaveCount(0);
+  expect(await stored()).toEqual({ enabled: true, items: [] });
+});
+
+for (const change of [
+  'close',
+  'hide',
+  'leave tab',
+  'auth loss',
+  'disable',
+  'clear',
+  'another removal',
+  'storage event',
+  'change before storage event',
+  'write in another tab',
+]) {
+  test('device guard ignores a late undo after ' + change, async ({ page }) => {
+    let peer;
+    if (change === 'write in another tab') {
+      peer = await page.context().newPage();
+      await peer.route('**/*', (route) =>
+        route.fulfill({ contentType: 'text/html', body: '<!doctype html><title>Peer</title>' }),
+      );
+      await peer.goto('/guard-peer');
+      await page.bringToFront();
+    }
+    const { view, dialog, prompt, clear, undo, remove, stored } = await deviceGuardFixture(page);
+    await remove(2);
+    // Return an eligible article even after abort to exercise the generation guard.
+    await page.evaluate(() => {
+      const fetch = window.fetch;
+      window.undoChecks = 0;
+      window.fetch = (url, init) => {
+        if (!String(url).endsWith('/resolve') || !JSON.parse(init.body).ids.includes(2))
+          return fetch(url, init);
+        window.undoChecks++;
+        const response = {
+          items: JSON.parse(init.body).ids.map((id) => ({
+            id,
+            title: 'Late ' + id,
+            url: '/article/' + id,
+            headings: ['stable'],
+          })),
+        };
+        return new Promise((resolve) => {
+          window.releaseUndo = () => resolve(new Response(JSON.stringify(response)));
+        });
+      };
+    });
+    const before = await stored();
+    await undo.evaluate((el) => {
+      el.click();
+      el.click();
+    });
+    expect(await page.evaluate(() => window.undoChecks)).toBe(1);
+    expect(await stored()).toEqual(before);
+    if (change === 'close') await dialog.locator('[data-pn-close-reading]').click();
+    if (change === 'hide') await page.evaluate(() => window.dispatchEvent(new Event('pagehide')));
+    if (change === 'leave tab') await dialog.locator('[data-pn-tab=later]').click();
+    if (change === 'auth loss')
+      await page.evaluate(() => document.dispatchEvent(new Event('pagenest-pc-auth-change')));
+    if (change === 'disable') {
+      await view.getByLabel(text.consent).click();
+      await prompt.getByText(text.disableAndClear).click();
+    }
+    if (change === 'clear') {
+      await view.locator('.pn-reading-management summary').click();
+      await clear.click();
+      await prompt.getByText(text.clear).click();
+    }
+    if (change === 'another removal') await remove(4);
+    if (peer) {
+      await peer.evaluate(() =>
+        localStorage.setItem('pagenest.reading.v1', JSON.stringify({ enabled: true, items: [] })),
+      );
+      await expect(undo).toHaveCount(0);
+      expect(await stored()).toEqual({ enabled: true, items: [] });
+      await peer.close();
+    }
+    if (change === 'storage event')
+      await page.evaluate(() => window.dispatchEvent(new StorageEvent('storage')));
+    if (change === 'change before storage event')
+      await page.evaluate(() =>
+        localStorage.setItem(
+          'pagenest.reading.v1',
+          JSON.stringify({ enabled: true, items: [{ id: 12, time: 3, later: false, anchor: '' }] }),
+        ),
+      );
+    const expected = await stored();
+    await page.evaluate(async () => {
+      window.releaseUndo();
+      await new Promise((r) => setTimeout(r, 0));
+    });
+    expect(await stored()).toEqual(expected);
+    await expect(page.getByText('Late 2', { exact: true })).toHaveCount(0);
+    if (change !== 'another removal') await expect(undo).toHaveCount(0);
+  });
+}
 
 test('device controls retain focus and provide consent and removal feedback', async ({ page }) => {
   await fixture(page, 390);

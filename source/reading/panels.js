@@ -20,6 +20,7 @@ document.querySelectorAll('.pn-reading').forEach((root, index) => {
   ];
   const select = (selected, focus = false, initial = false) => {
     if (!initial && root.dataset.pnView === selected) return;
+    forgetRemoval(deviceView);
     if (root.dataset.pnView === 'records' && selected !== 'records') {
       centers.filter((center) => root.contains(center.view)).forEach((center) => center.clear());
     }
@@ -140,6 +141,7 @@ dialog?.addEventListener('click', (event) => {
 });
 dialog?.addEventListener('close', () => {
   if (dialog.open) return;
+  if (removal && dialog.contains(removal.view)) forgetRemoval();
   dialog.querySelector('[data-pn-device-list]')?.replaceChildren();
   sync?.refreshPanel();
   accountCenters.forEach((center) => center.clear());
@@ -170,6 +172,7 @@ dialog?.addEventListener('close', () => {
   target?.focus({ preventScroll: true });
 });
 const clear = () => {
+  forgetRemoval();
   accountCenters.forEach((center) => center.clear());
   centers.forEach((center) => center.clear());
   resolving++;

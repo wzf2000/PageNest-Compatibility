@@ -354,3 +354,27 @@ msgstr "找不到相符的標題，換個關鍵字試試。"
 
 msgid "Cancel"
 msgstr "取消"
+
+msgid "Clear all reading records in this browser (%s)? This includes hidden items in Recent reading and Read later. Device memory stays on. Account records are unaffected."
+msgstr "清空目前瀏覽器的全部 %s 筆閱讀紀錄？「最近閱讀」和「稍後讀」中未顯示的紀錄也會清空。本機記憶保持開啟，帳號紀錄不受影響。"
+
+msgid "Removed one record from this device."
+msgstr "已移除 1 筆本機紀錄"
+
+msgid "Undo removal"
+msgstr "復原移除"
+
+msgid "Device record restored."
+msgstr "已復原這筆本機紀錄。"
+
+msgid "This article is no longer available. Nothing was restored."
+msgstr "無法再存取這篇文章，未復原紀錄。"
+
+msgid "Device records changed. No action was taken."
+msgstr "本機紀錄已變更，本次操作未生效。"
+
+msgid "Could not check the article. Try undoing again."
+msgstr "暫時無法核對文章，請再試一次。"
+
+msgid "Clear device records"
+msgstr "清除本機紀錄"

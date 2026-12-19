@@ -243,6 +243,39 @@
 .pn-reading-device-list {
   margin-block: 16px;
 }
+.pn-reading-undo {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-block-start: 12px;
+  padding: 8px 12px;
+  border: 1px solid var(--pagenest-border, #dce2dc);
+  border-radius: 8px;
+  background: var(--pagenest-soft, #eef1eb);
+  font-size: 0.875em;
+}
+.pn-reading-device-items li.pn-reading-undo-row {
+  padding: 8px 0;
+}
+.pn-reading-undo-row .pn-reading-undo {
+  flex: 1;
+  margin: 0;
+}
+.pn-reading .pn-reading-undo button {
+  flex-shrink: 0;
+  color: var(--pagenest-accent, #426354);
+  border-color: currentColor;
+  font-size: inherit;
+  font-weight: 600;
+}
+.pn-reading-undo button[aria-disabled='true'] {
+  cursor: progress;
+}
+.pn-reading-management [aria-disabled='true'] {
+  cursor: default;
+  color: var(--pagenest-muted, #657169);
+}
 /* Keep the field under the reader's finger as the list shrinks. */
 .pn-reading-dialog:has(.pn-reading-device-filter) {
   min-height: min(85dvh, 48rem);

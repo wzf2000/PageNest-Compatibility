@@ -10,9 +10,9 @@
 
 <p align="center"><a href="#开始使用">开始使用</a> · <a href="#english-quick-start">English</a> · <a href="docs/SHOWCASE.md">实际效果</a> · <a href="docs/index.md">文档</a> · <a href="docs/USAGE.md">安装指南</a> · <a href="CHANGELOG.md">更新记录</a></p>
 
-> 当前源码版本为 **1.12.8**。本版更新见 [更新记录](CHANGELOG.md#1128)。安装包与发行状态以仓库 **Releases** 为准。
+> 当前源码版本为 **1.12.9**。本版更新见 [更新记录](CHANGELOG.md#1129)。安装包与发行状态以仓库 **Releases** 为准。
 
-在支持 [常用工具](docs/USAGE.md#查找和打开工具) 的目录里，选好最多 4 个站内工具并保存，下次用同一浏览器打开目录就能直接进入。打开 [我的阅读](docs/USAGE.md#我的阅读与独立内容导览)，本机列表有 6 条以上记录时可按标题筛选。从 [站内通知](docs/USAGE.md#站内回复通知) 打开当前文章中的回复或段落时，弹窗会收起，焦点随链接移到原文。
+[常用工具](docs/USAGE.md#查找和打开工具) 可跨设备分组选择，保存的快捷入口跟随当前浏览器。在 [我的阅读](docs/USAGE.md#我的阅读与独立内容导览) 中误删一条本机记录后，可以在原处撤销。[站内通知](docs/USAGE.md#站内回复通知) 会在标记已读后帮你定位接下来可以阅读的消息。
 
 系列目录可在阅读设置中明确关联，章节返回、主题侧栏与 SEO 共用公开目录路径。旧文档可由服务器显式绑定系列，保留原内容与章节顺序。配置细节见 [扩展接口](docs/EXTENDING.md#系列目录关系)。
 
@@ -64,11 +64,12 @@ _下图来自 1.6.0 发布前的合成 WordPress／PageNest 截图，画廊使�
 
 PageNest Companion requires WordPress 6.0 or later and PHP 8.0 or later. In **Releases**, download the attached `pagenest-compatibility-<version>.zip`. Go to **Plugins → Add New Plugin → Upload Plugin** in WordPress and activate the plugin. Keep the `pagenest-compatibility` directory when upgrading.
 
-**What changed in 1.12.8**
+**What changed in 1.12.9**
 
-- **Pinned tools.** In a supported directory, choose up to four eligible tools and select **Save**. This browser keeps their identifiers for that directory. Each visit uses the links available on the page. Select **Clear**, then **Save** to remove all pins.
-- **My reading.** When the current **Recent reading** or **Read later** tab in the dialog has at least six device records, use **Filter by title**. Separate keywords with spaces to match all of them. Filtering runs in the browser and leaves your reading history unchanged.
-- **Notifications.** Follow a link to a reply or paragraph on the current page to close the dialog and move focus to the target. Opening the link leaves its read status unchanged. Press Escape to dismiss the dialog and return to the bell.
+- **Pinned tools.** Select up to four eligible tools across device groups. Pins stay in this browser. To remove them all, choose **Clear pins** and **Save**. If the directory has no matches, you can widen the search while keeping your keywords.
+- **My reading.** Choose **Undo removal** to restore the most recently removed device record while the option is visible. The article must still be public. Clearing the list requires confirmation and includes hidden records in both **Recent reading** and **Read later**. Account records stay intact.
+- **Notifications.** After marking the last unread item on a page as read, continue from the nearest remaining link. Pressing Enter again follows that link. The filter and expanded preferences stay in place.
+- **Search.** Series suggestions use a smaller query for up to 200 published posts without passwords. If an extension registers a metadata filter during the query, the list follows that filter.
 
 ## 两个组件，各自维护清楚的职责
 

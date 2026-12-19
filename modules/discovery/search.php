@@ -337,21 +337,122 @@ add_filter(
     10,
     3,
 );
-add_filter('pagenest_search_series', static function ($values) {
-    foreach (
-        get_posts([
-            'post_type' => 'post',
-            'post_status' => 'publish',
-            'has_password' => false,
-            'posts_per_page' => 200,
-            'no_found_rows' => true,
-        ])
-        as $post
-    ) {
-        if (!pagenest_discovery_public_post($post)) {
+/** A query callback may install a metadata filter after the request has begun. */
+function pagenest_discovery_needs_metadata_api(): bool
+{
+    return wp_using_ext_object_cache() ||
+        has_filter('get_post_metadata') ||
+        has_filter('default_post_metadata') ||
+        has_filter('update_post_metadata_cache') ||
+        has_filter('posts_pre_query');
+}
+
+/**
+ * The public search form only needs the series labels. Keep the same ordered WP
+ * selection without priming 200 full articles, terms and unrelated metadata.
+ * Null requests the full WP path, including any late metadata overrides.
+ */
+function pagenest_discovery_series_rows(array $args): ?array
+{
+    global $wpdb;
+    if (!($wpdb instanceof wpdb) || pagenest_discovery_needs_metadata_api()) {
+        return null;
+    }
+    $ids = get_posts(['fields' => 'ids'] + $args);
+    if (pagenest_discovery_needs_metadata_api()) {
+        return null;
+    }
+    if (!$ids) {
+        return [];
+    }
+    if (count($ids) > $args['posts_per_page']) {
+        return null;
+    }
+    foreach ($ids as $id) {
+        if (!is_int($id) || $id <= 0) {
+            return null;
+        }
+    }
+
+    $current = '_pagenest_series';
+    $legacy = pagenest_companion_config('chapters', 'series_meta');
+    $placeholders = implode(',', array_fill(0, count($ids), '%d'));
+    // Recheck visibility at read time. Never populate the WP object cache with
+    // partial rows. WordPress resolves duplicate keys in ascending meta_id order.
+    $rows = $wpdb->get_results(
+        $wpdb->prepare(
+            "SELECT p.ID, p.post_type, p.post_status, p.post_password, m.meta_key, m.meta_value
+             FROM {$wpdb->posts} p INNER JOIN {$wpdb->postmeta} m ON m.post_id = p.ID
+             WHERE p.ID IN ($placeholders) AND p.post_type = 'post'
+               AND p.post_status = 'publish' AND p.post_password = ''
+               AND m.meta_key IN (%s, %s)
+             ORDER BY m.meta_id ASC",
+            array_merge($ids, [$current, $legacy]),
+        ),
+    );
+    if (!is_array($rows) || $wpdb->last_error !== '' || pagenest_discovery_needs_metadata_api()) {
+        return null;
+    }
+    $posts = [];
+    $meta = [];
+    foreach ($rows as $row) {
+        if ($row->meta_key !== $current && $row->meta_key !== $legacy) {
             continue;
         }
-        $series = pagenest_companion_post_setting($post->ID, 'series');
+        $id = (int) $row->ID;
+        $posts[$id] = $row;
+        $meta[$id] ??= [];
+        if (!array_key_exists($row->meta_key, $meta[$id])) {
+            $meta[$id][$row->meta_key] = $row->meta_value;
+        }
+    }
+    $labels = [];
+    $special = [];
+    foreach ($ids as $id) {
+        if (!isset($posts[$id]) || !pagenest_discovery_public_post($posts[$id])) {
+            continue;
+        }
+        // An explicitly empty current value must still suppress the legacy one.
+        $key = array_key_exists($current, $meta[$id]) ? $current : $legacy;
+        $labels[$id] = $meta[$id][$key];
+        if (is_serialized_string($labels[$id])) {
+            $special[] = $id;
+        } elseif (is_serialized($labels[$id])) {
+            // Only strings are labels. Do not initialize unrelated objects or
+            // arrays just to reject them a line later.
+            unset($labels[$id]);
+        }
+    }
+    if ($special) {
+        // Preserve WordPress decoding without paying a query per unusual value.
+        update_meta_cache('post', $special);
+        foreach ($special as $id) {
+            $labels[$id] = pagenest_companion_post_setting($id, 'series');
+        }
+    }
+    // A provider can also be attached while resolving the tool registry or
+    // priming unusual values. Never expose a partial result in this case.
+    return pagenest_discovery_needs_metadata_api() ? null : $labels;
+}
+
+add_filter('pagenest_search_series', static function ($values) {
+    $args = [
+        'post_type' => 'post',
+        'post_status' => 'publish',
+        'has_password' => false,
+        'posts_per_page' => 200,
+        'no_found_rows' => true,
+    ];
+    $labels = pagenest_discovery_series_rows($args);
+    if ($labels === null) {
+        $labels = [];
+        foreach (get_posts($args) as $post) {
+            if (pagenest_discovery_public_post($post)) {
+                $labels[] = pagenest_companion_post_setting($post->ID, 'series');
+            }
+        }
+    }
+    foreach ($labels as $series) {
         if (is_string($series) && $series !== '') {
             $values[$series] = $series;
         }

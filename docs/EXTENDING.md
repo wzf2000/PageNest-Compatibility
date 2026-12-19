@@ -227,6 +227,16 @@ unprotected, discoverable entries and reliable author heading IDs. It saves no r
 server-owned content provider. All new UI messages use `pagenest-companion` gettext, with bundled
 Simplified Chinese and deterministic `npm run i18n` / `npm run i18n:check` catalogs.
 
+## 搜索表单的系列候选
+
+1.12.9 在 `pagenest_search_series` 中沿用 WordPress 对最近 200 篇已发布、无密码文章的选择和顺序。常规路径先取文章 ID，再批量读取公开性字段和新旧系列名。返回的只是系列名称，不会把局部记录写入文章对象缓存。重复键以最早的一条为准，现行字段显式为空时不使用旧字段。筛选结果保留调用方已有条目。
+
+检测到外部对象缓存、元数据读取或默认值过滤器、元数据缓存接管或 `posts_pre_query` 时，插件使用完整文章对象和 WordPress 元数据接口。插件在取出文章 ID 后、读完系列字段后及返回列表前重新检查这些条件。例如，扩展在 `pre_get_posts` 中才注册 `get_post_metadata` 来隐藏系列名，列表仍遵循该过滤器。扩展在 `pagenest_search_series` 中追加候选时，请保留其他提供者已有的值。
+
+## 工具目录与设备分组
+
+工具目录的设备分组只影响展示。“常用工具” 从当前目录已核准的站内链接取值，仍需匹配公开注册表、页面绑定和同源地址。切换到全部设备不会放宽工具宿主的访问规则。
+
 ## 系列目录关系
 
 `chapters.series_directories` 和独立 option `pagenest_companion_series_directories` 使用同一种映射：`{"系列原名":123}`。系列名称沿用文章当前有效的 `series` 值，按原字符串精确匹配，不生成 slug，也不从文档 ID、分类或页面标题猜测。每个名称只能关联一个目录页面；原有章节身份、顺序和文档回退不变。服务器映射逐项优先于后台；后台中被覆盖的值保留，移除服务器项后恢复。内容导览设置不参与这套关系。
