@@ -1,6 +1,6 @@
 # 使用 PageNest Companion
 
-本文对应 Companion **1.12.9**。安装包与发行状态以仓库 **Releases** 为准。[English quick start](../README.md#english-quick-start)
+本文对应 Companion **1.12.10**。安装包与发行状态以仓库 **Releases** 为准。[English quick start](../README.md#english-quick-start)
 
 ## 安装与启用
 

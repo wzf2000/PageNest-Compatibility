@@ -10,7 +10,7 @@ return [
     'seo_editor_css' => 'seo-editor-bd433d2d7b11.css',
     'discovery_admin_js' => 'discovery-admin-83b901380405.js',
     'notifications_js' => 'notifications-c6fd41090e02.js',
-    'notifications_css' => 'notifications-773073497450.css',
+    'notifications_css' => 'notifications-6911d7d6f63b.css',
     'reading_css' => 'reading-center-917b57642ac6.css',
     'guide_admin_js' => 'guide-admin-7a92860986a9.js',
     'guide_css' => 'guide-a5bbef5d13c8.css',

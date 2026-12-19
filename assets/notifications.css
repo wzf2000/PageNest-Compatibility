@@ -127,9 +127,10 @@
   border-block-end: 1px solid var(--pagenest-border, #dce2dc);
   background: inherit;
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
-  gap: 16px;
+  gap: 4px 12px;
 }
 .pn-notifications-toolbar h2 {
   margin: 0;
@@ -202,6 +203,7 @@
 
 .pn-notifications-toolbar button {
   flex-shrink: 0;
+  margin-inline-start: auto;
 }
 .pn-header-notifications {
   position: relative;
