@@ -1,8 +1,8 @@
 # PageNest Companion 文档
 
-当前源码版本为 **1.12.10**。本版更新见 [更新记录](../CHANGELOG.md#11210)，安装包与发行状态以仓库 **Releases** 为准。
+当前源码版本为 **1.12.11**。本版更新见 [更新记录](../CHANGELOG.md#11211)，安装包与发行状态以仓库 **Releases** 为准。
 
-[跨分组固定工具](USAGE.md#查找和打开工具) · [撤销移除或清空本机记录](USAGE.md#我的阅读与独立内容导览) · [继续阅读未读通知](USAGE.md#站内回复通知) · [搜索系列候选](EXTENDING.md#搜索表单的系列候选) · [English quick start and release highlights](../README.md#english-quick-start)
+[查找与固定工具](USAGE.md#查找和打开工具) · [按时间排序和整理稍后读](USAGE.md#我的阅读与独立内容导览) · [继续阅读未读通知](USAGE.md#站内回复通知) · [搜索系列候选](EXTENDING.md#搜索表单的系列候选) · [English quick start and release highlights](../README.md#english-quick-start)
 
 ## 使用与站点配置
 

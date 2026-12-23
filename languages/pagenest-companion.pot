@@ -380,6 +380,10 @@ msgstr ""
 msgid "Current directory:"
 msgstr ""
 
+#: modules/reading/bootstrap.php:586
+msgid "Date unknown"
+msgstr ""
+
 #: modules/diagnostics.php:7
 msgid "Default"
 msgstr ""
@@ -548,12 +552,20 @@ msgstr ""
 msgid "Filter records"
 msgstr ""
 
+#: modules/reading/bootstrap.php:593
+msgid "Find"
+msgstr ""
+
 #: modules/content/editor.php:202
 msgid "Find existing content"
 msgstr ""
 
 #: modules/media/authoring.php:136
 msgid "First image"
+msgstr ""
+
+#: modules/reading/bootstrap.php:589
+msgid "From the beginning"
 msgstr ""
 
 #: modules/media/authoring.php:129
@@ -618,6 +630,10 @@ msgstr ""
 
 #: modules/diagnostics.php:67
 msgid "Independent of the server-owned content configuration."
+msgstr ""
+
+#: modules/reading/bootstrap.php:596
+msgid "Keep reading positions"
 msgstr ""
 
 #: modules/privacy.php:163
@@ -772,6 +788,10 @@ msgstr ""
 msgid "New blocks select existing attachments and do not migrate old blocks."
 msgstr ""
 
+#: modules/reading/bootstrap.php:584
+msgid "Newest first"
+msgstr ""
+
 #: modules/notifications/presentation.php:187
 msgid "Next"
 msgstr ""
@@ -828,6 +848,10 @@ msgstr ""
 msgid "No recent notifications to show."
 msgstr ""
 
+#: modules/reading/bootstrap.php:592
+msgid "No records match these filters."
+msgstr ""
+
 #: modules/reading/bootstrap.php:474
 msgid "No records to show."
 msgstr ""
@@ -842,6 +866,10 @@ msgstr ""
 
 #: modules/diagnostics.php:96
 msgid "Not configured"
+msgstr ""
+
+#: modules/reading/bootstrap.php:587
+msgid "Not in Read later"
 msgstr ""
 
 #: modules/diagnostics.php:227
@@ -892,6 +920,10 @@ msgstr ""
 msgid "Offer device reading history and access to the signed-in reader’s own records."
 msgstr ""
 
+#: modules/reading/bootstrap.php:585
+msgid "Oldest first"
+msgstr ""
+
 #: modules/reading/bootstrap.php:450
 msgid "On this device"
 msgstr ""
@@ -926,6 +958,10 @@ msgstr ""
 
 #: admin-design.php:138
 msgid "Order changed. Preview again before saving."
+msgstr ""
+
+#: modules/reading/bootstrap.php:594
+msgid "Organize Read later"
 msgstr ""
 
 #: modules/content/editor.php:137
@@ -1077,6 +1113,10 @@ msgstr ""
 msgid "Record text"
 msgstr ""
 
+#: modules/reading/bootstrap.php:582
+msgid "Record type"
+msgstr ""
+
 #: modules/reading/bootstrap.php:486
 msgid "Reference needs review"
 msgstr ""
@@ -1106,12 +1146,30 @@ msgstr ""
 msgid "Remove"
 msgstr ""
 
+#: modules/reading/bootstrap.php:602
+#, php-format
+msgid "Remove (%s)"
+msgstr ""
+
 #: modules/reading/bootstrap.php:368
 msgid "Remove from account"
 msgstr ""
 
+#: modules/reading/bootstrap.php:595
+msgid "Remove record"
+msgstr ""
+
+#: modules/reading/bootstrap.php:597
+msgid "Remove selected articles from Read later on this device. Recent reading, saved positions and account records stay unchanged."
+msgstr ""
+
 #: modules/reading/bootstrap.php:371
 msgid "Remove this account record? Device records will remain."
+msgstr ""
+
+#: modules/reading/bootstrap.php:603
+#, php-format
+msgid "Removed from Read later on this device (%s)."
 msgstr ""
 
 #: modules/reading/bootstrap.php:567
@@ -1136,6 +1194,14 @@ msgstr ""
 
 #: modules/notifications/presentation.php:59
 msgid "Requires notifications and paragraph comments to be enabled. Existing records are not backfilled."
+msgstr ""
+
+#: modules/reading/bootstrap.php:590
+msgid "Reset filters"
+msgstr ""
+
+#: modules/reading/bootstrap.php:607
+msgid "Restored to Read later on this device."
 msgstr ""
 
 #: modules/reading/bootstrap.php:470
@@ -1168,6 +1234,10 @@ msgstr ""
 
 #: modules/media/quality.php:565
 msgid "Save this page, with a result for each attachment"
+msgstr ""
+
+#: modules/reading/bootstrap.php:588
+msgid "Saved chapter"
 msgstr ""
 
 #: modules/reading/bootstrap.php:550
@@ -1232,6 +1302,11 @@ msgstr ""
 
 #: modules/media/authoring.php:128
 msgid "Select PDF"
+msgstr ""
+
+#: modules/reading/bootstrap.php:601
+#, php-format
+msgid "Select all shown (%s)"
 msgstr ""
 
 #: modules/media/authoring.php:127
@@ -1334,6 +1409,10 @@ msgstr ""
 msgid "Some notifications could not be marked as read. The list has been refreshed."
 msgstr ""
 
+#: modules/reading/bootstrap.php:583
+msgid "Sort by reading time"
+msgstr ""
+
 #: modules/diagnostics.php:191 modules/diagnostics.php:223
 msgid "Status"
 msgstr ""
@@ -1388,6 +1467,10 @@ msgstr ""
 
 #: modules/notifications/presentation.php:164
 msgid "The latest 100 eligible notifications are shown. Filters apply within this recent window."
+msgstr ""
+
+#: modules/reading/bootstrap.php:608
+msgid "The list changed. No changes made. Refresh and review the list."
 msgstr ""
 
 #: modules/reading/bootstrap.php:504
@@ -1477,6 +1560,11 @@ msgstr ""
 
 #: modules/diagnostics.php:104
 msgid "Tools keep their own access controls; this page does not run or repair them."
+msgstr ""
+
+#: modules/reading/bootstrap.php:591
+#, php-format
+msgid "Total %s"
 msgstr ""
 
 #: modules/reading/bootstrap.php:556

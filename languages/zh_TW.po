@@ -378,3 +378,72 @@ msgstr "暫時無法核對文章，請再試一次。"
 
 msgid "Clear device records"
 msgstr "清除本機紀錄"
+
+msgid "Record type"
+msgstr "紀錄類型"
+
+msgid "All records"
+msgstr "全部紀錄"
+
+msgid "Read later"
+msgstr "稍後讀"
+
+msgid "Not in Read later"
+msgstr "未加稍後讀"
+
+msgid "Saved chapter"
+msgstr "有章節定位"
+
+msgid "From the beginning"
+msgstr "從頭開啟"
+
+msgid "Reset filters"
+msgstr "重設篩選"
+
+msgid "Total %s"
+msgstr "共 %s 筆"
+
+msgid "No records match these filters."
+msgstr "沒有符合目前篩選條件的紀錄。"
+
+msgid "Find"
+msgstr "尋找"
+
+msgid "Organize Read later"
+msgstr "整理稍後讀"
+
+msgid "Remove record"
+msgstr "刪除紀錄"
+
+msgid "Keep reading positions"
+msgstr "移出後保留閱讀位置"
+
+msgid "Remove selected articles from Read later on this device. Recent reading, saved positions and account records stay unchanged."
+msgstr "僅從本機「稍後讀」移出所選文章。最近閱讀、續讀位置和帳號紀錄不變。"
+
+msgid "Select all shown (%s)"
+msgstr "全選目前 %s 筆"
+
+msgid "Remove (%s)"
+msgstr "移出 %s 筆"
+
+msgid "Removed from Read later on this device (%s)."
+msgstr "已從本機稍後讀移出 %s 筆。"
+
+msgid "Restored to Read later on this device."
+msgstr "已還原至本機稍後讀。"
+
+msgid "The list changed. No changes made. Refresh and review the list."
+msgstr "列表有變動，本次未修改。請重新載入後核對。"
+
+msgid "Sort by reading time"
+msgstr "依閱讀時間排序"
+
+msgid "Newest first"
+msgstr "最新優先"
+
+msgid "Oldest first"
+msgstr "最早優先"
+
+msgid "Date unknown"
+msgstr "日期未知"

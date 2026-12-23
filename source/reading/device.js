@@ -103,6 +103,9 @@ addEventListener(
   { passive: true },
 );
 const deviceViews = [...document.querySelectorAll('[data-pn-device]')];
+// A shortcode and the dialog share one public lookup, but never a search.
+const deviceSearches = new Map();
+const oldestFirst = new Set();
 let deviceMessage = '';
 function confirmDeviceChange(view, opener, message, action, commit) {
   removal?.controller?.abort();
@@ -148,7 +151,9 @@ async function resolveDevice(items, signal) {
 function forgetRemoval(view) {
   if (!removal || (view && removal.view !== view)) return;
   removal.controller?.abort();
-  (removal.bar.closest('.pn-reading-undo-row') || removal.bar).remove();
+  const row = removal.bar.closest('.pn-reading-undo-row');
+  removal.bar.remove();
+  row?.remove();
   removal = null;
 }
 
@@ -166,12 +171,48 @@ function sameDevice(snapshot) {
   }
 }
 
-function offerUndo(view, item, index) {
+// A batch may only toggle flags. A stale lookup must never prune the rest
+// of the list, change its order, or restore an old copy of the device state.
+function updateLater(entries, live, later) {
+  const items = new Map(device.items.map((item) => [item.id, item]));
+  if (items.size !== device.items.length) return false;
+  for (const item of device.items) {
+    const article = live.get(item.id);
+    if (!article) return false;
+    if (!Array.isArray(article.headings) || !article.url || typeof article.title !== 'string')
+      throw Error();
+    safeUrl(article.url);
+  }
+  for (const { id, title, chapter } of entries) {
+    const item = items.get(id);
+    const article = live.get(id);
+    if (
+      !item ||
+      item.later === later ||
+      article.title !== title ||
+      (!!item.anchor && article.headings.includes(item.anchor)) !== chapter
+    )
+      return false;
+  }
+  for (const { id } of entries) items.get(id).later = later;
+  deviceGeneration++;
+  return true;
+}
+
+function offerUndo(view, { item, index, moved, filters }) {
   const bar = node('div', undefined, 'pn-reading-undo');
   const status = node('span');
   status.setAttribute('role', 'status');
   const turn = deviceGeneration;
-  const entry = { view, bar, index, snapshot: JSON.stringify(device), controller: null };
+  const message = moved ? t.laterMoved.replace('%s', String(moved.length)) : t.deviceRemoved;
+  const entry = {
+    view,
+    bar,
+    index,
+    time: item?.time,
+    snapshot: JSON.stringify(device),
+    controller: null,
+  };
   removal = entry;
   const active = () =>
     removal === entry &&
@@ -201,28 +242,33 @@ function offerUndo(view, item, index) {
       // Validate the proposed list in one public lookup. Never write the removed
       // ID first, and never replace the store with a captured list on success.
       const proposed = device.items.slice();
-      proposed.splice(index, 0, item);
+      if (!moved) proposed.splice(index, 0, item);
       const live = await resolveDevice(proposed, controller.signal);
       if (!active()) return;
       if (controller.signal.aborted) throw Error();
       if (!sameDevice(entry.snapshot)) return expire(t.deviceChanged);
-      const article = live.get(item.id);
-      if (!article) return expire(t.deviceRestricted);
-      if (!Array.isArray(article.headings) || !article.url || typeof article.title !== 'string')
-        throw Error();
-      safeUrl(article.url);
-      const filter = view.querySelector('.pn-reading-device-filter input');
-      const target = document.activeElement === undo ? 'article-' + item.id : undefined;
-      deviceGeneration++;
-      device.items.splice(index, 0, item);
-      device.items = device.items.filter((saved) => live.has(saved.id));
-      deviceMessage = persist() ? t.deviceRestored : t.unavailable;
-      renderDevice(target, filter?.value, live);
+      const target =
+        document.activeElement === undo ? 'article-' + (moved ? moved[0] : item).id : undefined;
+      if (moved) {
+        if (!updateLater(moved, live, true)) return deviceLoadFailure(true);
+        if (filters && !deviceSearches.has(view)) deviceSearches.set(view, filters);
+      } else {
+        const article = live.get(item.id);
+        if (!article) return expire(t.deviceRestricted);
+        if (!Array.isArray(article.headings) || !article.url || typeof article.title !== 'string')
+          throw Error();
+        safeUrl(article.url);
+        deviceGeneration++;
+        device.items.splice(index, 0, item);
+        device.items = device.items.filter((saved) => live.has(saved.id));
+      }
+      deviceMessage = persist() ? (moved ? t.laterRestored : t.deviceRestored) : t.unavailable;
+      renderDevice(target, live);
     } catch {
       if (active())
         status.textContent =
           controller.signal.aborted && controller.signal.reason !== 'timeout'
-            ? t.deviceRemoved
+            ? message
             : t.undoCheckFailed;
     } finally {
       clearTimeout(timeout);
@@ -232,22 +278,206 @@ function offerUndo(view, item, index) {
   });
   undo.dataset.pnUndo = '';
   bar.append(status, undo);
-  view.querySelector('[data-pn-device-list]').after(bar);
-  status.textContent = t.deviceRemoved;
+  const content = view.querySelector('[data-pn-device-list]');
+  if (moved) {
+    status.id = view.id + '-moved';
+    undo.setAttribute('aria-describedby', status.id);
+    content.prepend(bar);
+  } else content.after(bar);
+  status.textContent = message;
+  if (moved) undo.focus();
 }
-// Only index the titles already checked for the open device tab. The rows keep
-// their original links, order and removal actions, including the real resume item.
-function addDeviceFilter(content, list, initialValue) {
-  if (!t.filterTitles || list.children.length < 6 || !content.closest('.pn-reading-dialog[open]'))
-    return;
+
+function dismissLaterPicker(root = document) {
+  root.querySelector('.pn-reading-batch[open]')?.close();
+}
+
+function laterOrganizer(view, rows) {
+  const bar = node('div', undefined, 'pn-reading-actions pn-reading-organize');
+  const opener = button(t.organizeLater, open);
+  opener.setAttribute('aria-haspopup', 'dialog');
+  opener.dataset.pnFocus = 'organize';
+  bar.append(opener, node('span', t.keepPosition));
+  return bar;
+
+  function open() {
+    const visible = ({ row, saved }) =>
+      saved && !row.hidden && view.contains(row) && row.getClientRects().length;
+    const scope = rows.filter(visible);
+    if (!scope.length) return;
+    removal?.controller?.abort();
+    const filters = deviceSearches.get(view);
+    const oldest = oldestFirst.has(view);
+    const turn = deviceGeneration;
+    const snapshot = JSON.stringify(device);
+    const picker = node('dialog', undefined, 'pn-reading-batch');
+    const title = node('strong', t.organizeLater);
+    const hint = node('div', t.laterScope, 'pn-reading-hint');
+    title.id = view.id + '-batch';
+    hint.id = title.id + '-hint';
+    picker.setAttribute('aria-labelledby', title.id);
+    picker.setAttribute('aria-describedby', hint.id);
+    const status = node('div');
+    status.setAttribute('role', 'status');
+    const choices = node('div', undefined, 'pn-reading-choices');
+    const actions = node('div', undefined, 'pn-reading-actions');
+    const cancel = button(t.cancel, () => picker.close());
+    const move = button('', commit);
+    const checkbox = (parent, text) => {
+      const label = node('label');
+      const input = node('input');
+      input.type = 'checkbox';
+      label.append(input, node('span', text));
+      parent.append(label);
+      return input;
+    };
+    picker.append(title, hint);
+    const all = checkbox(picker, t.selectShown.replace('%s', String(scope.length)));
+    all.autofocus = true;
+    const boxes = scope.map((entry) => checkbox(choices, entry.title));
+    const selected = () => scope.filter((entry, index) => boxes[index].checked);
+    const update = () => {
+      const count = selected().length;
+      all.checked = count === scope.length;
+      all.indeterminate = count > 0 && !all.checked;
+      move.disabled = !count;
+      move.textContent = t.moveLater.replace('%s', String(count));
+    };
+    all.addEventListener('change', () => {
+      boxes.forEach((box) => {
+        box.checked = all.checked;
+      });
+      update();
+    });
+    choices.addEventListener('change', update);
+    // Reach the footer of a long selection without tabbing through every title.
+    picker.addEventListener('keydown', (event) => {
+      if (event.ctrlKey || event.altKey || event.shiftKey || event.metaKey) return;
+      if (!event.target.matches('input') || !['Home', 'End'].includes(event.key)) return;
+      event.preventDefault();
+      (event.key === 'Home' ? all : boxes[boxes.length - 1]).focus();
+    });
+    update();
+    actions.append(cancel, move);
+    picker.append(choices, status, actions);
+    let controller;
+    picker.addEventListener(
+      'close',
+      () => {
+        controller?.abort();
+        picker.remove();
+      },
+      { once: true },
+    );
+    opener.focus({ preventScroll: true });
+    view.append(picker);
+    picker.showModal();
+
+    function active() {
+      return (
+        picker.open &&
+        picker.isConnected &&
+        !document.hidden &&
+        !view.hidden &&
+        !view.closest('.pn-reading-dialog:not([open])') &&
+        view.closest('.pn-reading')?.dataset.pnView === 'later'
+      );
+    }
+    function sameScope() {
+      return (
+        turn === deviceGeneration &&
+        sameDevice(snapshot) &&
+        filters === deviceSearches.get(view) &&
+        oldest === oldestFirst.has(view) &&
+        scope.every(visible)
+      );
+    }
+    function stale() {
+      picker.close();
+      deviceLoadFailure(true);
+    }
+    async function commit() {
+      if (controller || !active()) return;
+      // Bind to the verified row objects, never to values supplied by the DOM.
+      const moved = selected().map(({ id, title, chapter }) => ({ id, title, chapter }));
+      if (!moved.length) return;
+      if (!sameScope()) return stale();
+      controller = new AbortController();
+      const timeout = setTimeout(() => controller.abort(), 15000);
+      move.focus({ preventScroll: true });
+      move.setAttribute('aria-disabled', 'true');
+      for (const box of [all, ...boxes]) box.disabled = true;
+      status.textContent = t.loading;
+      try {
+        const live = await resolveDevice(device.items, controller.signal);
+        if (!active()) return;
+        if (controller.signal.aborted) throw Error();
+        if (!sameScope() || !updateLater(moved, live, false)) return stale();
+        picker.close();
+        const saved = persist();
+        deviceMessage = saved ? '' : t.unavailable;
+        renderDevice(undefined, live);
+        if (saved) offerUndo(view, { moved, filters: deviceSearches.has(view) ? null : filters });
+      } catch {
+        if (active()) status.textContent = t.deviceLoadError;
+      } finally {
+        clearTimeout(timeout);
+        controller = null;
+        move.removeAttribute('aria-disabled');
+        for (const box of [all, ...boxes]) box.disabled = false;
+      }
+    }
+  }
+}
+
+// Only move the verified nodes. Keep the original store and its undo indices intact.
+function deviceOrder(view, list, rows) {
+  const field = node('div', undefined, 'pn-reading-kind pn-reading-order');
+  const order = node('select');
+  order.dataset.pnFocus = 'order';
+  order.setAttribute('aria-label', t.deviceOrder);
+  for (const [value, label] of [
+    ['newest', t.newestFirst],
+    ['oldest', t.oldestFirst],
+  ]) {
+    const option = node('option', label);
+    option.value = value;
+    order.append(option);
+  }
+  order.value = oldestFirst.has(view) ? 'oldest' : 'newest';
+  function arrange() {
+    const direction = order.value === 'oldest' ? 1 : -1;
+    // Equal timestamps retain their source order. Undated rows always come last.
+    rows.sort((a, b) =>
+      a.time > 0 && b.time > 0
+        ? direction * (a.time - b.time)
+        : Number(b.time > 0) - Number(a.time > 0),
+    );
+    // A new position may have expired the undo action while the list stayed open.
+    const nodes = rows
+      .filter((entry) => !entry.undo || entry.row.firstChild)
+      .map((entry) => entry.row);
+    list.replaceChildren(...nodes);
+  }
+  order.addEventListener('change', () => {
+    if (!order.isConnected) return;
+    if (order.value === 'oldest') oldestFirst.add(view);
+    else oldestFirst.delete(view);
+    arrange();
+  });
+  field.append(order);
+  arrange();
+  return field;
+}
+
+// Filter the already verified rows in place. A saved chapter is not a read receipt.
+function addDeviceFilter(view, content, list, rows, later, organize, order) {
+  const filters = deviceSearches.get(view) || {};
   const normalize = (text) => text.normalize('NFKC').toLowerCase().trim();
-  const rows = [...list.children].map((row) => ({
-    row,
-    title: normalize(row.querySelector('.pn-reading-item-title').textContent),
-  }));
   const bar = node('div', undefined, 'pn-reading-device-filter');
   const input = node('input');
   input.type = 'search';
+  input.enterKeyHint = 'next';
   input.autocomplete = 'off';
   input.spellcheck = false;
   input.autocapitalize = 'off';
@@ -256,33 +486,73 @@ function addDeviceFilter(content, list, initialValue) {
   input.placeholder = t.filterTitles;
   input.setAttribute('aria-label', t.filterTitles);
   input.dataset.pnFocus = 'filter';
-  const count = node('span');
+  const kind = node('select');
+  kind.setAttribute('aria-label', t.deviceKind);
+  kind.dataset.pnFocus = 'kind';
+  const choices = [['', t.all, () => true]];
+  if (!later) {
+    choices.push(
+      ['later', t.later, (entry) => entry.saved],
+      ['other', t.notLater, (entry) => !entry.saved],
+    );
+  }
+  choices.push(
+    ['chapter', t.withChapter, (entry) => entry.chapter],
+    ['start', t.fromStart, (entry) => !entry.chapter],
+  );
+  for (const [value, label] of choices) {
+    const option = node('option', label);
+    option.value = value;
+    option.selected = value === filters.kind;
+    kind.append(option);
+  }
+  const count = node('span', '', 'pn-reading-count');
   count.setAttribute('role', 'status');
   const empty = node('p', t.noMatchingTitles, 'pn-reading-empty');
   empty.hidden = true;
-  const clear = button('×', reset);
-  clear.title = t.clearTitleFilter;
-  clear.setAttribute('aria-label', t.clearTitleFilter);
+  const clear = button(t.resetFilter || '×', reset);
+  clear.setAttribute('aria-label', t.resetFilter || t.clearTitleFilter);
   let composing = false;
   let applied = '';
+  let selected = '';
+  const updateCount = (n) => {
+    count.textContent =
+      applied || selected
+        ? `${n} / ${rows.length}`
+        : (t.deviceTotal || '%s').replace('%s', String(n));
+  };
+  updateCount(rows.length);
   function apply() {
-    clear.hidden = !input.value;
+    if (!bar.isConnected) return;
+    clear.disabled = !input.value && !kind.value;
+    if (clear.disabled) deviceSearches.delete(view);
+    else deviceSearches.set(view, { query: input.value, kind: kind.value });
     const query = normalize(input.value);
-    if (query === applied) return;
+    if (query === applied && kind.value === selected) return;
     applied = query;
-    const terms = query.split(/\s+/);
+    selected = kind.value;
+    const include = choices[kind.selectedIndex][2];
+    const terms = query ? query.split(/\s+/) : [];
     let matches = 0;
-    for (const { row, title } of rows) {
-      const hidden = !terms.every((term) => title.includes(term));
+    for (const entry of rows) {
+      const { row } = entry;
+      let hidden = !include(entry);
+      if (!hidden && query) {
+        entry.normalized ??= normalize(entry.title);
+        hidden = !terms.every((term) => entry.normalized.includes(term));
+      }
       if (row.hidden !== hidden) row.hidden = hidden;
       if (!hidden) matches++;
     }
     list.hidden = !matches && !list.querySelector('.pn-reading-undo-row');
     empty.hidden = matches > 0;
-    count.textContent = query ? `${matches} / ${rows.length}` : '';
+    if (organize) organize.hidden = !matches;
+    if (!matches) empty.textContent = selected ? t.noDeviceMatches : t.noMatchingTitles;
+    updateCount(matches);
   }
   function reset() {
     input.value = '';
+    kind.value = '';
     apply();
     input.focus({ preventScroll: true });
   }
@@ -296,23 +566,43 @@ function addDeviceFilter(content, list, initialValue) {
   input.addEventListener('input', (event) => {
     if (!composing && !event.isComposing) apply();
   });
+  kind.addEventListener('change', apply);
   bar.addEventListener('keydown', (event) => {
-    if (event.key !== 'Escape' || composing || event.isComposing || !input.value) return;
+    if (composing || event.isComposing || event.keyCode === 229) return;
+    if (event.key === 'Enter' && event.target === input) {
+      event.preventDefault();
+      const first = list.querySelector('li:not([hidden]) a');
+      first?.focus({ preventScroll: true });
+      first?.scrollIntoView({ block: 'nearest', behavior: 'instant' });
+      return;
+    }
+    if (event.key !== 'Escape' || (!input.value && !kind.value)) return;
     event.preventDefault();
     event.stopPropagation();
     reset();
   });
   bar.append(input, count, clear);
+  const options = node('div', undefined, 'pn-reading-options');
+  if (t.deviceKind) {
+    const field = node('div', undefined, 'pn-reading-kind');
+    field.append(kind);
+    options.append(field);
+  }
+  if (order) options.append(order);
+  if (options.childElementCount) bar.append(options);
   content.append(bar, empty);
-  input.value = initialValue;
+  input.value = filters.query || '';
   apply();
+  connectDeviceSearch(input, list);
   return input;
 }
-async function renderDevice(nextFocus, filterValue = '', verified) {
+async function renderDevice(nextFocus, verified) {
   const generation = ++resolving;
+  dismissLaterPicker();
   const focused = document.activeElement;
   const focusedView = deviceViews.find((view) => view.contains(focused));
   const focusKey = nextFocus || focused?.dataset?.pnFocus;
+  disconnectDeviceSearch?.();
   forgetRemoval();
   const findControl = (root) => root.querySelector(`[data-pn-focus="${CSS.escape(focusKey)}"]`);
   deviceViews.forEach((view) => {
@@ -423,7 +713,11 @@ async function renderDevice(nextFocus, filterValue = '', verified) {
     }
     (replacement || loading || toggle).focus({ preventScroll: true });
   });
-  if (!device.enabled || !device.items.length) return;
+  if (!device.enabled || !device.items.length) {
+    deviceSearches.clear();
+    oldestFirst.clear();
+    return;
+  }
   try {
     const live = verified || (await resolveDevice(device.items));
     if (generation !== resolving || !device.enabled) return;
@@ -447,33 +741,64 @@ async function renderDevice(nextFocus, filterValue = '', verified) {
       const later = view.closest('.pn-reading')?.dataset.pnView === 'later';
       const items = device.items.filter((item) => !later || item.later);
       const list = node('ul', undefined, 'pn-reading-device-items');
-      const dates = new Intl.DateTimeFormat(document.documentElement.lang || undefined, {
+      // Don't drop an active search if removing a result takes the tab from six to five.
+      if (!items.length) deviceSearches.delete(view);
+      const searchable = t.filterTitles && (items.length >= 6 || deviceSearches.has(view));
+      const canOrganize =
+        later && items.length && t.organizeLater && window.HTMLDialogElement?.prototype.showModal;
+      const rows = [];
+      const locale = document.documentElement.lang || undefined;
+      const dates = new Intl.DateTimeFormat(locale, {
         month: 'short',
         day: 'numeric',
       });
+      const thisYear = new Date().getFullYear();
+      let olderDates;
       items.forEach((item, index) => {
         const current = live.get(item.id),
           li = node('li'),
           link = node('a', undefined, 'pn-reading-item-body');
         link.dataset.pnFocus = 'article-' + item.id;
         link.setAttribute('aria-label', current.title);
-        link.href = safeUrl(
-          current.url +
-            (current.headings.includes(item.anchor) ? '#' + encodeURIComponent(item.anchor) : ''),
-        );
+        const chapter = !!item.anchor && current.headings.includes(item.anchor);
+        link.href = safeUrl(current.url + (chapter ? '#' + encodeURIComponent(item.anchor) : ''));
+        rows.push({
+          row: li,
+          id: item.id,
+          time: item.time,
+          title: current.title,
+          saved: item.later,
+          chapter,
+        });
         const resume = !later && index === 0;
         if (resume) {
           li.classList.add('pn-reading-continue');
           link.append(node('span', t.continue, 'pn-reading-kicker'));
         }
-        const date = node('time', dates.format(item.time));
-        date.dateTime = new Date(item.time).toISOString();
+        const known = item.time > 0;
+        const date = known ? node('time') : node('span', t.noReadingDate, 'pn-reading-date');
+        if (known) {
+          const instant = new Date(item.time);
+          const formatter =
+            instant.getFullYear() === thisYear
+              ? dates
+              : (olderDates ??= new Intl.DateTimeFormat(locale, {
+                  year: 'numeric',
+                  month: 'short',
+                  day: 'numeric',
+                }));
+          date.textContent = formatter.format(instant);
+          date.dateTime = instant.toISOString();
+        }
+        const meta = !later && item.later ? node('span', undefined, 'pn-reading-item-meta') : date;
+        if (meta !== date) meta.append(date, ' · ' + t.later);
         link.setAttribute(
           'aria-description',
-          resume ? t.continue + ' ' + date.textContent : date.textContent,
+          resume ? t.continue + ' ' + meta.textContent : meta.textContent,
         );
-        link.append(node('span', current.title, 'pn-reading-item-title'), date);
-        const remove = button(t.remove, () => {
+        link.append(node('span', current.title, 'pn-reading-item-title'), meta);
+        const removeLabel = later && t.removeRecord ? t.removeRecord : t.remove;
+        const remove = button(removeLabel, () => {
           const original = device.items.findIndex((saved) => saved.id === item.id);
           if (!remove.isConnected || original < 0 || !sameDevice(JSON.stringify(device))) {
             readDevice();
@@ -489,16 +814,15 @@ async function renderDevice(nextFocus, filterValue = '', verified) {
           device.items = device.items.filter((saved) => saved.id !== item.id);
           const saved = persist();
           deviceMessage = saved ? '' : t.unavailable;
-          const target = neighbor?.dataset.pnFocus || (filter?.value ? 'filter' : 'consent');
-          renderDevice(document.activeElement === remove ? target : undefined, filter?.value);
-          if (saved && t.undoDeviceRemoval) offerUndo(view, removed, original);
+          const target =
+            neighbor?.dataset.pnFocus || (deviceSearches.has(view) ? 'filter' : 'consent');
+          renderDevice(document.activeElement === remove ? target : undefined);
+          if (saved && t.undoDeviceRemoval) offerUndo(view, { item: removed, index: original });
         });
         remove.dataset.pnFocus = 'remove-' + item.id;
-        remove.setAttribute('aria-label', t.remove + ': ' + current.title);
+        remove.setAttribute('aria-label', removeLabel + ': ' + current.title);
         li.append(link, remove);
-        list.append(li);
       });
-      const filter = addDeviceFilter(content, list, filterValue);
       // Leave the undo action in the vacated row, outside the title filter's
       // result set. Another tap here must not remove the next article.
       if (removal?.view === view && items.length) {
@@ -508,9 +832,27 @@ async function renderDevice(nextFocus, filterValue = '', verified) {
           .filter((item) => !later || item.later);
         row.setAttribute('role', 'presentation');
         row.append(removal.bar);
-        list.insertBefore(row, list.children[preceding.length] || null);
-        list.hidden = false;
+        rows.splice(preceding.length, 0, { row, time: removal.time, undo: true });
       }
+      const order = t.deviceOrder && rows.length > 1 && deviceOrder(view, list, rows);
+      if (!order) list.append(...rows.map((entry) => entry.row));
+      const organize = canOrganize && laterOrganizer(view, rows);
+      const filter =
+        searchable &&
+        addDeviceFilter(
+          view,
+          content,
+          list,
+          rows.filter((entry) => !entry.undo),
+          later,
+          organize,
+          order,
+        );
+      if (order && !searchable) {
+        if (organize) organize.prepend(order);
+        else content.append(order);
+      }
+      if (organize) content.append(organize);
       content.append(items.length ? list : node('p', t.empty, 'pn-reading-empty'));
       if (restore) {
         const target = findControl(content);
@@ -520,22 +862,31 @@ async function renderDevice(nextFocus, filterValue = '', verified) {
       }
     });
   } catch {
-    if (generation === resolving)
-      deviceViews.forEach((view) => {
-        const message = node('p', t.deviceLoadError);
-        message.setAttribute('role', 'status');
-        const retry = button(t.retry, () => renderDevice());
-        retry.dataset.pnFocus = 'retry';
-        const content = view.querySelector('[data-pn-device-list]');
-        const restore = content.contains(document.activeElement);
-        content.replaceChildren(message, retry);
-        if (restore) retry.focus();
-      });
+    if (generation === resolving) deviceLoadFailure();
   }
+}
+function deviceLoadFailure(changed = false) {
+  disconnectDeviceSearch?.();
+  if (changed) forgetRemoval();
+  deviceViews.forEach((view) => {
+    const message = node('p', changed ? t.laterChanged : t.deviceLoadError);
+    message.setAttribute('role', 'status');
+    const retry = button(t.retry, () => {
+      if (changed) readDevice();
+      renderDevice();
+    });
+    retry.dataset.pnFocus = 'retry';
+    const content = view.querySelector('[data-pn-device-list]');
+    const restore = content.contains(document.activeElement);
+    content.replaceChildren(message, retry);
+    if (restore) retry.focus();
+  });
 }
 addEventListener('storage', (event) => {
   if (event.key !== key && event.key !== null) return;
   deviceGeneration++;
+  deviceSearches.clear();
+  oldestFirst.clear();
   readDevice();
   renderDevice();
 });

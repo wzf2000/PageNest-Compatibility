@@ -825,7 +825,54 @@ if (in_array('--fixture', $argv, true)) {
         substr_count($many, 'data-resource-pin-scope="10"') === 6,
         'Eligible tools across devices',
     );
-    $GLOBALS['fixture_content'] = [
+    // Grow a synthetic directory without changing the approval or pin limits.
+    $expanded = [];
+    for ($i = 7; $i <= 23; $i++) {
+        $slug = 'sample-' . $i;
+        $url = 'https://fixture.example/' . $slug;
+        $postId = 300 + $i;
+        $posts[$postId] = (object) [
+            'ID' => $postId,
+            'post_type' => 'page',
+            'post_status' => 'publish',
+            'post_password' => '',
+        ];
+        $meta[10]['_fixture_targets'][$url] = $postId;
+        DirectoryToolsFixture::$extra[] = [
+            'slug' => $slug,
+            'kind' => 'internal',
+            'canonical_url' => $url,
+            'binding' => ['post_id' => $postId],
+            'device_scene' => 'both',
+        ];
+        $title = $i <= 20 ? 'Sample ' . $i : 'Game ' . ($i - 20);
+        $extraLinks .= '<li><a href="' . $url . '">' . $title . '</a></li>';
+        if ($i === 20 || $i === 23) {
+            $expandedSource = str_replace(
+                '<ul><li><a href="https://fixture.example/hall">',
+                '<ul>' . $extraLinks . '<li><a href="https://fixture.example/hall">',
+                $source,
+            );
+            $html = pagenest_companion_content_render($expandedSource, 10);
+            check(
+                substr_count($html, 'data-resource-pin-scope="10"') === $i,
+                'Only approved entries count',
+            );
+            $expanded['resources-' . $i] = $html;
+        }
+    }
+    $posts[321]->post_status = 'private';
+    $posts[322]->post_password = 'protected';
+    $restricted = pagenest_companion_content_render($expandedSource, 10);
+    check(
+        !str_contains($restricted, 'Game 1') && !str_contains($restricted, 'Game 2'),
+        'Restricted entries removed',
+    );
+    check(
+        substr_count($restricted, 'data-resource-pin-scope="10"') === 21,
+        'Permissions still gate larger lists',
+    );
+    $GLOBALS['fixture_content'] = $expanded + [
         'resources-many' => $many,
         'resources-pins' => $pins,
         'resources' => $rendered,

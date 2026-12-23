@@ -69,6 +69,28 @@ const text = {
   filterTitles: 'Filter by title',
   clearTitleFilter: 'Clear title filter',
   noMatchingTitles: 'No matching titles. Try another keyword.',
+  deviceKind: 'Record type',
+  deviceOrder: 'Sort by reading time',
+  newestFirst: 'Newest first',
+  oldestFirst: 'Oldest first',
+  noReadingDate: 'Date unknown',
+  notLater: 'Not in Read later',
+  withChapter: 'Saved chapter',
+  fromStart: 'From the beginning',
+  deviceTotal: 'Total %s',
+  resetFilter: 'Reset filters',
+  noDeviceMatches: 'No records match these filters.',
+  findDevice: 'Find',
+  organizeLater: 'Organize Read later',
+  removeRecord: 'Remove record',
+  keepPosition: 'Keep reading positions',
+  laterScope:
+    'Remove selected articles from Read later on this device. Recent reading, saved positions and account records stay unchanged.',
+  selectShown: 'Select all shown (%s)',
+  moveLater: 'Remove (%s)',
+  laterMoved: 'Removed from Read later on this device (%s).',
+  laterRestored: 'Restored to Read later on this device.',
+  laterChanged: 'The list changed. No changes made. Refresh and review the list.',
   deviceHelp: 'Optional browser storage; article IDs are checked with the site.',
   deviceSummary: 'Stored on this device only. No device sync.',
   help: 'How this works',
@@ -387,7 +409,7 @@ for (const width of [1440, 390]) {
     ) {
       const controls = execFileSync('php', [
         '-r',
-        'define("ABSPATH", __DIR__); function wp_print_inline_script_tag($script, $attrs) { echo $script; } require $argv[1]; pagenest_initialize_navigation();',
+        'define("ABSPATH", __DIR__); function is_singular() { return false; } function wp_print_inline_script_tag($script, $attrs) { echo $script; } require $argv[1]; pagenest_initialize_navigation();',
         inc,
       ]);
       await page.addScriptTag({ content: controls.toString() });
@@ -613,7 +635,7 @@ test('device dialog keeps the scrolled list in place during a slow keyboard remo
     });
   });
   await page.evaluate(() => {
-    const items = Array.from({ length: 50 }, (_, i) => ({ id: i + 1, time: i }));
+    const items = Array.from({ length: 50 }, (_, i) => ({ id: i + 1, time: 1700000000000 - i }));
     localStorage.setItem('pagenest.reading.v1', JSON.stringify({ enabled: true, items }));
     window.dispatchEvent(new StorageEvent('storage'));
   });
@@ -660,7 +682,7 @@ test('the device title filter uses only the checked titles in the open tab', asy
   await page.evaluate(() => {
     const items = Array.from({ length: 8 }, (_, i) => ({
       id: i + 1,
-      time: i,
+      time: 1700000000000 - i,
       anchor: 'stable',
       later: i < 5 || i === 7,
     }));
@@ -671,7 +693,8 @@ test('the device title filter uses only the checked titles in the open tab', asy
   const input = dialog.getByRole('searchbox', { name: text.filterTitles });
   const visible = dialog.locator('li:visible a');
   await expect(page.locator('.pn-reading-item-title')).toHaveCount(7);
-  await expect(page.locator('.pn-reading-device-filter')).toHaveCount(0);
+  await expect(page.locator('section.pn-reading').first().getByRole('searchbox')).toHaveCount(1);
+  await expect(dialog.locator('.pn-reading-device-filter')).toHaveCount(0);
   await page.locator('[data-pn-open-reading]').click();
   await expect(input).toBeVisible();
   const stored = () => page.evaluate(() => localStorage.getItem('pagenest.reading.v1'));
@@ -709,13 +732,13 @@ test('the device title filter uses only the checked titles in the open tab', asy
   await expect(visible).toHaveCount(6);
 });
 
-async function deviceGuardFixture(page, size = 9) {
+async function deviceGuardFixture(page, size = 9, times = []) {
   await fixture(page, 390, deviceDialog);
   const initial = {
     enabled: true,
     items: Array.from({ length: size }, (_, i) => ({
       id: i + 1,
-      time: 1700000000000 - i,
+      time: times[i] ?? 1700000000000 - i,
       later: i !== 0 && i !== 4,
       anchor: 'stable',
     })),
@@ -756,6 +779,600 @@ async function deviceGuardFixture(page, size = 9) {
   await expect(link(1)).toBeVisible();
   return { initial, calls, dialog, view, undo, prompt, clear, link, remove, stored };
 }
+
+async function batchFixture(page, size = 9) {
+  const base = await deviceGuardFixture(page, size);
+  const { dialog, view } = base;
+  await dialog.locator('[data-pn-tab=later]').click();
+  const organize = view.locator('[data-pn-focus=organize]');
+  await expect(organize).toBeVisible();
+  const picker = view.locator('.pn-reading-batch');
+  const all = picker.locator(':scope > label input');
+  const boxes = picker.locator('.pn-reading-choices input');
+  const move = picker.locator('button').last();
+  const choose = async () => {
+    await organize.click();
+    await all.check();
+  };
+  return { ...base, organize, picker, all, boxes, move, choose };
+}
+
+test('later batch limits selection to verified matches and restores positions, order and focus', async ({
+  page,
+}) => {
+  const { view, calls, stored, initial, link, organize, picker, choose, all, boxes, move, undo } =
+    await batchFixture(page);
+  const search = view.getByRole('searchbox');
+  await search.fill('missing');
+  await expect(organize).toBeHidden();
+  await search.fill('grid');
+  await view.getByRole('combobox', { name: text.deviceKind }).selectOption('chapter');
+  const before = calls.length;
+  await organize.click();
+  await expect(picker).toHaveAccessibleName(text.organizeLater);
+  await expect(all).toBeFocused();
+  await expect(move).toBeDisabled();
+  await expect(boxes).toHaveCount(3);
+  await page.keyboard.press('Space');
+  await boxes.nth(1).uncheck();
+  await expect(all).toHaveJSProperty('indeterminate', true);
+  await expect(move).toHaveText('Remove (2)');
+  await page.keyboard.press('Escape');
+  await expect(organize).toBeFocused();
+  expect(await stored()).toEqual(initial);
+  await choose();
+  expect(calls.length).toBe(before);
+  await move.click();
+  await expect(undo).toBeFocused();
+  expect(calls.slice(before)).toEqual([initial.items.map(({ id }) => id)]);
+  expect(await stored()).toEqual({
+    enabled: true,
+    items: initial.items.map((item) =>
+      [2, 4, 8].includes(item.id) ? { ...item, later: false } : item,
+    ),
+  });
+  await expect(organize).toBeHidden();
+  await expect(view.locator('.pn-reading-count')).toHaveText('0 / 4');
+  await undo.press('Enter');
+  await expect(link(2)).toBeFocused();
+  await expect(link(2)).toHaveAttribute('href', /#stable$/);
+  await expect(search).toHaveValue('grid');
+  await expect(view.getByRole('combobox', { name: text.deviceKind })).toHaveValue('chapter');
+  expect(await stored()).toEqual(initial);
+  expect(calls.length).toBe(before + 2);
+});
+
+test('later batch reaches the footer of a long selection by keyboard', async ({ page }) => {
+  const { choose, all, boxes, move, undo } = await batchFixture(page, 100);
+  await choose();
+  await all.focus();
+  await page.keyboard.press('End');
+  await expect(boxes.last()).toBeFocused();
+  await page.keyboard.press('Home');
+  await expect(all).toBeFocused();
+  await page.keyboard.press('End');
+  await page.keyboard.press('Tab');
+  await page.keyboard.press('Tab');
+  await expect(move).toBeFocused();
+  await page.keyboard.press('Enter');
+  await expect(undo).toBeFocused();
+  await expect(undo).toHaveAccessibleDescription(text.laterMoved.replace('%s', '98'));
+});
+
+test('later batch works below the search threshold and leaves a fresh single undo independent', async ({
+  page,
+}) => {
+  const { view, initial, stored, undo, choose, move, remove, link, organize } = await batchFixture(
+    page,
+    4,
+  );
+  await choose();
+  await move.click();
+  await expect(undo).toBeVisible();
+  await expect(organize).toHaveCount(0);
+  await expect(view.locator('.pn-reading-empty')).toHaveText(text.empty);
+  await undo.click();
+  await expect(link(2)).toBeVisible();
+  expect(await stored()).toEqual(initial);
+  await remove(3);
+  await choose();
+  await page.keyboard.press('Escape');
+  await undo.click();
+  await expect(link(3)).toBeVisible();
+  expect(await stored()).toEqual(initial);
+});
+
+test('later batch retries a failed check and rejects a changed chapter without pruning records', async ({
+  page,
+}) => {
+  const { initial, view, stored, choose, picker, move, undo } = await batchFixture(page);
+  await choose();
+  await page.route('**/resolve', (route) => route.fulfill({ status: 503 }), { times: 1 });
+  await move.click();
+  await expect(picker.getByRole('status')).toHaveText(text.deviceLoadError);
+  expect(await stored()).toEqual(initial);
+  await page.route(
+    '**/resolve',
+    (route) =>
+      route.fulfill({
+        json: {
+          items: initial.items.map(({ id }) => ({
+            id,
+            title: ([2, 4, 8].includes(id) ? 'Grid ' : 'Post ') + id,
+            headings: id === 2 ? [] : ['stable'],
+            url: '/article/' + id,
+          })),
+        },
+      }),
+    { times: 1 },
+  );
+  await move.click();
+  await expect(view.getByText(text.laterChanged)).toBeVisible();
+  await expect(undo).toHaveCount(0);
+  expect(await stored()).toEqual(initial);
+});
+
+for (const action of ['move', 'undo']) {
+  test('later batch rejects a newly restricted article during ' + action, async ({ page }) => {
+    const { initial, view, stored, choose, move, undo } = await batchFixture(page);
+    await view.getByRole('searchbox').fill('Grid');
+    await choose();
+    if (action === 'undo') {
+      await move.click();
+      await expect(undo).toBeVisible();
+    }
+    const before = await stored();
+    await page.route(
+      '**/resolve',
+      (route) =>
+        route.fulfill({
+          json: {
+            items: initial.items
+              .filter(({ id }) => id !== 8)
+              .map(({ id }) => ({
+                id,
+                title: ([2, 4].includes(id) ? 'Grid ' : 'Post ') + id,
+                headings: ['stable'],
+                url: '/article/' + id,
+              })),
+          },
+        }),
+      { times: 1 },
+    );
+    await (action === 'undo' ? undo : move).click();
+    await expect(view.getByText(text.laterChanged)).toBeVisible();
+    await expect(view.locator('a')).toHaveCount(0);
+    await expect(undo).toHaveCount(0);
+    expect(await stored()).toEqual(before);
+  });
+  test(
+    'later batch ignores a late ' + action + ' after a write before its storage event',
+    async ({ page }) => {
+      const { view, stored, choose, move, undo } = await batchFixture(page);
+      await choose();
+      if (action === 'undo') {
+        await move.click();
+        await expect(undo).toBeVisible();
+      }
+      const before = await stored();
+      await page.evaluate(() => {
+        const fetch = window.fetch;
+        window.fetch = async (...args) => {
+          const response = await fetch(...args);
+          return new Promise((resolve) => {
+            window.resumeLookup = () => resolve(response);
+          });
+        };
+      });
+      await (action === 'undo' ? undo : move).click();
+      await page.waitForFunction(() => typeof window.resumeLookup === 'function');
+      await page.evaluate((before) => {
+        const key = Object.keys(localStorage).find(
+          (k) => localStorage[k] === JSON.stringify(before),
+        );
+        if (!key) throw Error('Missing fixture');
+        localStorage.setItem(key, JSON.stringify({ enabled: false, items: [] }));
+        window.resumeLookup();
+      }, before);
+      await expect(
+        view.getByText(action === 'undo' ? text.deviceChanged : text.laterChanged),
+      ).toBeVisible();
+      expect(await stored()).toEqual({ enabled: false, items: [] });
+    },
+  );
+}
+
+test('later batch drops a pending selection and late undo on cancellation or a peer write', async ({
+  page,
+}) => {
+  const peer = await page.context().newPage();
+  try {
+    await peer.route('**/*', (r) =>
+      r.fulfill({ contentType: 'text/html', body: '<!doctype html><title>Peer</title>' }),
+    );
+    await peer.goto('/later-peer');
+    await page.bringToFront();
+    const { view, choose, picker, move, undo, stored, initial } = await batchFixture(page);
+    const hold = async (control) => {
+      await page.evaluate(() => {
+        const fetch = window.fetch;
+        window.releaseCheck = null;
+        window.fetch = async (...args) => {
+          window.fetch = fetch;
+          const response = await fetch(...args);
+          return new Promise((resolve) => {
+            window.releaseCheck = () => resolve(response);
+          });
+        };
+      });
+      await control.evaluate((button) => {
+        button.click();
+        button.click();
+      });
+      await page.waitForFunction(() => typeof window.releaseCheck === 'function');
+    };
+    await choose();
+    await hold(move);
+    await picker.locator('button').first().click();
+    await page.evaluate(() => window.releaseCheck());
+    await expect(picker).toHaveCount(0);
+    expect(await stored()).toEqual(initial);
+    await choose();
+    await move.click();
+    await expect(undo).toBeVisible();
+    await hold(undo);
+    const before = await stored();
+    await peer.evaluate((before) => {
+      const key = Object.keys(localStorage).find((k) => localStorage[k] === JSON.stringify(before));
+      if (!key) throw Error('Missing shared storage');
+      localStorage.setItem(key, JSON.stringify({ enabled: true, items: [] }));
+    }, before);
+    await expect(view.locator('.pn-reading-empty')).toHaveText(text.empty);
+    await page.evaluate(() => window.releaseCheck());
+    await expect(undo).toHaveCount(0);
+    expect(await stored()).toEqual({ enabled: true, items: [] });
+  } finally {
+    await peer.close();
+  }
+});
+
+const listedIds = (view) =>
+  view
+    .locator('li:not([hidden]) a')
+    .evaluateAll((links) => links.map((link) => Number(link.dataset.pnFocus.split('-')[1])));
+
+test('device order is stable in both directions, puts undated rows last and keeps the original resume link', async ({
+  page,
+}) => {
+  const recent = Date.UTC(2025, 8, 25);
+  const old = Date.UTC(2020, 8, 25);
+  const { view, initial, stored, link, calls } = await deviceGuardFixture(page, 7, [
+    recent,
+    0,
+    old,
+    recent,
+    old,
+    0,
+    recent - 1,
+  ]);
+  const order = view.getByRole('combobox', { name: text.deviceOrder });
+  const requests = calls.length;
+  await expect(order).toHaveValue('newest');
+  await expect(link(2)).toContainText(text.noReadingDate);
+  await expect(link(3).locator('time')).toContainText('2020');
+  await expect(link(3)).toHaveAttribute('href', /#stable$/);
+  expect(await listedIds(view)).toEqual([1, 4, 7, 3, 5, 2, 6]);
+  await order.selectOption('oldest');
+  expect(await listedIds(view)).toEqual([3, 5, 7, 1, 4, 2, 6]);
+  await expect(view.locator('.pn-reading-continue a')).toHaveAttribute(
+    'data-pn-focus',
+    'article-1',
+  );
+  await order.selectOption('newest');
+  expect(await listedIds(view)).toEqual([1, 4, 7, 3, 5, 2, 6]);
+  expect(await stored()).toEqual(initial);
+  expect(calls).toHaveLength(requests);
+});
+
+test('device order follows visible neighbors and repositions single undo without changing the stored index', async ({
+  page,
+}) => {
+  const { view, link, initial, stored, remove, undo, calls } = await deviceGuardFixture(page);
+  const search = view.getByRole('searchbox');
+  const order = view.getByRole('combobox', { name: text.deviceOrder });
+  await search.fill('Grid');
+  await order.selectOption('oldest');
+  await search.press('Enter');
+  await expect(link(8)).toBeFocused();
+  await remove(8);
+  await expect(view.locator('[data-pn-focus=remove-4]')).toBeFocused();
+  const slot = view.locator('li.pn-reading-undo-row');
+  const visiblePosition = () =>
+    slot.evaluate((row) =>
+      Array.from(row.parentElement.querySelectorAll('li:not([hidden])')).indexOf(row),
+    );
+  expect(await visiblePosition()).toBe(0);
+  const requests = calls.length;
+  await order.selectOption('newest');
+  expect(await visiblePosition()).toBe(2);
+  expect(calls).toHaveLength(requests);
+  await order.selectOption('oldest');
+  await undo.click();
+  await expect(link(8)).toBeFocused();
+  expect(await listedIds(view)).toEqual([8, 4, 2]);
+  expect(await stored()).toEqual(initial);
+  await view.getByRole('button', { name: text.resetFilter }).click();
+  await expect(order).toHaveValue('oldest');
+  expect(await listedIds(view)).toEqual([9, 8, 7, 6, 5, 4, 3, 2, 1]);
+});
+
+test('device order binds the later picker to the sorted matches, including after an empty result and undo', async ({
+  page,
+}) => {
+  const { view, initial, stored, organize, boxes, move, undo, link, dialog, prompt } =
+    await batchFixture(page);
+  const order = view.getByRole('combobox', { name: text.deviceOrder });
+  const search = view.getByRole('searchbox');
+  await search.fill('Grid');
+  await order.selectOption('oldest');
+  await view.getByRole('combobox', { name: text.deviceKind }).selectOption('chapter');
+  await organize.click();
+  await expect(view.locator('.pn-reading-choices label')).toHaveText([
+    'Grid 8',
+    'Grid 4',
+    'Grid 2',
+  ]);
+  await boxes.first().check();
+  await move.click();
+  await expect(undo).toBeVisible();
+  expect(await stored()).toEqual({
+    ...initial,
+    items: initial.items.map((item) => (item.id === 8 ? { ...item, later: false } : item)),
+  });
+  await expect(order).toHaveValue('oldest');
+  expect(await listedIds(view)).toEqual([4, 2]);
+  await search.fill('missing');
+  await expect(organize).toBeHidden();
+  await expect(view.getByText(text.noDeviceMatches)).toBeVisible();
+  await search.fill('Grid');
+  await undo.click();
+  await expect(link(8)).toBeFocused();
+  await view.getByLabel(text.consent).click();
+  await expect(prompt).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(order).toHaveValue('oldest');
+  expect(await listedIds(view)).toEqual([8, 4, 2]);
+  expect(await stored()).toEqual(initial);
+  await dialog.locator('[data-pn-tab=recent]').click();
+  await expect(order).toHaveValue('newest');
+});
+
+test('device order survives undo after moving the entire short list and resets on disable', async ({
+  page,
+}) => {
+  const { view, choose, move, undo, initial, stored, prompt } = await batchFixture(page, 4);
+  const order = view.locator('[data-pn-focus=order]');
+  await order.selectOption('oldest');
+  await choose();
+  await move.click();
+  await expect(undo).toBeVisible();
+  await expect(order).toHaveCount(0);
+  await undo.click();
+  await expect(order).toHaveValue('oldest');
+  expect(await listedIds(view)).toEqual([4, 3, 2]);
+  expect(await stored()).toEqual(initial);
+  await view.getByLabel(text.consent).click();
+  await prompt.getByRole('button', { name: text.disableAndClear }).click();
+  await expect(order).toHaveCount(0);
+  expect(await stored()).toEqual({ enabled: false, items: [] });
+});
+
+test('device order keeps focus in the shortcode when close arrives after the next interaction', async ({
+  page,
+}) => {
+  const { dialog } = await deviceGuardFixture(page, 8);
+  const focused = await dialog.evaluate(async (el) => {
+    const order = document.querySelector('body > section.pn-reading [data-pn-focus=order]');
+    const closed = new Promise((resolve) => el.addEventListener('close', resolve, { once: true }));
+    el.close();
+    order.focus();
+    const before = document.activeElement === order;
+    await closed;
+    return { before, after: document.activeElement === order };
+  });
+  expect(focused).toEqual({ before: true, after: true });
+});
+
+test('device order stays local to the active panel and is available below the search threshold', async ({
+  page,
+}) => {
+  const { view, dialog, stored, initial, calls } = await deviceGuardFixture(page, 3);
+  const inline = page.locator('body > section.pn-reading [data-pn-device]');
+  const order = view.locator('[data-pn-focus=order]');
+  await expect(view.getByRole('searchbox')).toHaveCount(0);
+  const before = calls.length;
+  await order.selectOption('oldest');
+  expect(await listedIds(view)).toEqual([3, 2, 1]);
+  expect(await listedIds(inline)).toEqual([1, 2, 3]);
+  await dialog.locator('[data-pn-close-reading]').click();
+  await inline.locator('[data-pn-focus=order]').selectOption('oldest');
+  expect(calls).toHaveLength(before);
+  await page.locator('[data-pn-open-reading]').click();
+  await expect(order).toHaveValue('newest');
+  expect(await listedIds(inline)).toEqual([3, 2, 1]);
+  expect(await stored()).toEqual(initial);
+  expect(calls).toHaveLength(before + 1);
+});
+
+test('device search combines later status and verified chapter choices with the title locally', async ({
+  page,
+}) => {
+  const { view, stored, initial, calls, link, dialog } = await deviceGuardFixture(page);
+  initial.items[3].anchor = 'deleted-section';
+  initial.items[7].anchor = '';
+  await page.evaluate((value) => {
+    localStorage.setItem('pagenest.reading.v1', JSON.stringify(value));
+    window.dispatchEvent(new StorageEvent('storage'));
+  }, initial);
+  await expect(link(4)).toHaveAttribute('href', /\/article\/4$/);
+  const search = view.getByRole('searchbox');
+  const kind = view.getByRole('combobox', { name: text.deviceKind });
+  const count = view.locator('.pn-reading-device-filter [role=status]');
+  const visible = view.locator('li:visible a');
+  const requests = calls.length;
+  await expect(count).toHaveText('Total 9');
+  await expect(kind.locator('option')).toHaveCount(5);
+  await search.fill('gＲid');
+  await kind.selectOption('chapter');
+  await expect(count).toHaveText('1 / 9');
+  await search.press('Enter');
+  await expect(link(2)).toBeFocused();
+  await link(2).press('Home');
+  await expect(search).toBeFocused();
+  await expect(search).toHaveValue('gＲid');
+  await kind.selectOption('start');
+  await expect(visible).toHaveCount(2);
+  await expect(link(4)).toBeVisible();
+  await expect(link(8)).toBeVisible();
+  await kind.selectOption('later');
+  await expect(count).toHaveText('3 / 9');
+  await kind.selectOption('other');
+  await expect(count).toHaveText('0 / 9');
+  await expect(view.getByText(text.noDeviceMatches)).toBeVisible();
+  await search.press('Enter');
+  await expect(search).toBeFocused();
+  await view.getByRole('button', { name: text.resetFilter }).click();
+  await expect(search).toBeFocused();
+  await expect(kind).toHaveValue('');
+  await expect(visible).toHaveCount(9);
+  expect(await stored()).toEqual(initial);
+  expect(calls).toHaveLength(requests);
+  await dialog.locator('[data-pn-tab=later]').click();
+  await expect(kind.locator('option')).toHaveCount(3);
+  await expect(count).toHaveText('Total 7');
+  await kind.selectOption('chapter');
+  await search.press('Escape');
+  await expect(kind).toHaveValue('');
+  await expect(dialog).toBeVisible();
+});
+
+test('device search returns from a long list and follows the visible neighbor through remove and undo', async ({
+  page,
+}) => {
+  const { view, dialog, initial, stored, undo, link, remove } = await deviceGuardFixture(page, 100);
+  const search = view.getByRole('searchbox');
+  const kind = view.getByRole('combobox', { name: text.deviceKind });
+  const jump = dialog.getByRole('button', { name: text.findDevice, exact: true });
+  await expect(jump).toBeHidden();
+  await link(94).focus();
+  await expect(jump).toBeVisible();
+  await jump.click();
+  await expect(search).toBeFocused();
+  await expect(jump).toBeHidden();
+  await kind.selectOption('other');
+  await search.fill('post');
+  await remove(1);
+  await expect(view.locator('[data-pn-focus=remove-5]')).toBeFocused();
+  await expect(kind).toHaveValue('other');
+  await expect(search).toHaveValue('post');
+  await undo.click();
+  await expect(link(1)).toBeFocused();
+  await expect(kind).toHaveValue('other');
+  await expect(search).toHaveValue('post');
+  expect(await stored()).toEqual(initial);
+  await dialog.locator('[data-pn-close-reading]').click();
+  await expect(dialog.locator('.pn-reading-find')).toHaveCount(0);
+  await page.locator('[data-pn-open-reading]').click();
+  await expect(search).toHaveValue('');
+  await expect(kind).toHaveValue('');
+});
+
+test('device search survives a removal below the threshold only for this panel', async ({
+  page,
+}) => {
+  const { view, dialog, link, undo, remove } = await deviceGuardFixture(page, 6);
+  const kind = view.getByRole('combobox', { name: text.deviceKind });
+  const search = view.getByRole('searchbox');
+  await kind.selectOption('later');
+  await search.fill('Grid 2');
+  await remove(2);
+  await expect(search).toHaveValue('Grid 2');
+  await expect(kind).toHaveValue('later');
+  await expect(view.locator('li:visible a')).toHaveCount(0);
+  await expect(undo).toBeVisible();
+  await undo.click();
+  await expect(link(2)).toBeFocused();
+  await expect(kind).toHaveValue('later');
+  await expect(search).toHaveValue('Grid 2');
+  await remove(2);
+  await dialog.locator('[data-pn-close-reading]').click();
+  await page.locator('[data-pn-open-reading]').click();
+  await expect(view.locator('li:visible a')).toHaveCount(5);
+  await expect(search).toHaveCount(0);
+  await expect(kind).toHaveCount(0);
+});
+
+test('device search in an eight-item shortcode stays independent from the dialog', async ({
+  page,
+}) => {
+  const { dialog, view, calls, initial, stored, link, undo, remove } = await deviceGuardFixture(
+    page,
+    8,
+  );
+  const inline = page.locator('body > section.pn-reading [data-pn-device]');
+  const query = inline.locator('input[type=search]');
+  const kind = inline.locator('[data-pn-focus=kind]');
+  const input = view.getByRole('searchbox');
+  const type = view.getByRole('combobox', { name: text.deviceKind });
+  const close = page.locator('[data-pn-close-reading]');
+  const opener = page.locator('[data-pn-open-reading]');
+  await close.click();
+  await expect(view.locator('.pn-reading-device-filter')).toHaveCount(0);
+  const at = calls.length;
+  await kind.selectOption('later');
+  await query.fill('Grid');
+  await query.press('Enter');
+  await expect(inline.locator('[data-pn-focus=article-2]')).toBeFocused();
+  await expect(inline.locator('.pn-reading-count')).toHaveText('3 / 8');
+  await expect(inline.locator('.pn-reading-find')).toHaveCount(0);
+  expect(calls).toHaveLength(at);
+  await opener.click();
+  await expect(input).toHaveValue('');
+  await expect(type).toHaveValue('');
+  await expect(query).toHaveValue('Grid');
+  await expect(kind).toHaveValue('later');
+  expect(calls).toHaveLength(at + 1);
+  await type.selectOption('other');
+  await input.fill('Post');
+  await remove(1);
+  await expect(view.locator('[data-pn-focus=remove-5]')).toBeFocused();
+  await expect(input).toHaveValue('Post');
+  await expect(type).toHaveValue('other');
+  await expect(query).toHaveValue('Grid');
+  await expect(kind).toHaveValue('later');
+  await expect(inline.locator('.pn-reading-count')).toHaveText('3 / 7');
+  await expect(inline.locator('[data-pn-undo]')).toHaveCount(0);
+  expect(calls).toHaveLength(at + 2);
+  await undo.click();
+  await expect(link(1)).toBeFocused();
+  await expect(inline.locator('.pn-reading-count')).toHaveText('3 / 8');
+  expect(calls).toHaveLength(at + 3);
+  await close.click();
+  await expect(opener).toBeFocused();
+  await expect(query).toHaveValue('Grid');
+  await inline.locator('[data-pn-focus=remove-2]').press('Enter');
+  await expect(inline.locator('[data-pn-focus=remove-4]')).toBeFocused();
+  await expect(inline.locator('.pn-reading-count')).toHaveText('2 / 7');
+  await expect(view.locator('li')).toHaveCount(0);
+  await inline.locator('[data-pn-undo]').click();
+  await expect(inline.locator('[data-pn-focus=article-2]')).toBeFocused();
+  expect(await stored()).toEqual(initial);
+  expect(calls).toHaveLength(at + 5);
+  await inline.getByRole('button', { name: text.resetFilter }).click();
+  await expect(query).toHaveValue('');
+  await expect(kind).toHaveValue('');
+  await expect(inline.locator('.pn-reading-count')).toHaveText('Total 8');
+});
 
 test('device guard counts all records, keeps the filter on cancel and clears only after confirmation', async ({
   page,
@@ -993,14 +1610,18 @@ test('device refresh keeps keyboard order and follows the nearest visible remova
     }),
   );
   await page.evaluate(() => {
-    const items = [2, 3, 4, 5].map((id) => ({ id, time: id, later: id !== 4 }));
+    const items = [2, 3, 4, 5].map((id) => ({ id, time: 1700000000000 - id, later: id !== 4 }));
     localStorage.setItem('pagenest.reading.v1', JSON.stringify({ enabled: true, items }));
     window.dispatchEvent(new StorageEvent('storage', { key: 'pagenest.reading.v1' }));
   });
   await page.getByRole('tab', { name: text.later, exact: true }).click();
-  const remove = (id) => page.getByRole('button', { name: 'Remove: Article ' + id });
+  const remove = (id) => page.getByRole('button', { name: 'Remove record: Article ' + id });
   await expect(remove(5)).toBeVisible();
   await page.getByLabel(text.consent).focus();
+  await page.keyboard.press('Tab');
+  await expect(page.getByRole('combobox', { name: text.deviceOrder })).toBeFocused();
+  await page.keyboard.press('Tab');
+  await expect(page.getByRole('button', { name: text.organizeLater })).toBeFocused();
   await page.keyboard.press('Tab');
   await expect(page.getByRole('link', { name: 'Article 2' })).toBeFocused();
   await page.keyboard.press('Tab');
@@ -1012,7 +1633,7 @@ test('device refresh keeps keyboard order and follows the nearest visible remova
   await page.keyboard.press('Enter');
   await expect(page.getByLabel(text.consent)).toBeFocused();
   await page.getByRole('tab', { name: text.recent, exact: true }).click();
-  await expect(remove(4)).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Remove: Article 4' })).toBeVisible();
 });
 
 test('device refresh respects focus changes while a lookup is pending and after retry', async ({

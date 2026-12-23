@@ -1,3 +1,4 @@
+let disconnectDeviceSearch;
 document.querySelectorAll('.pn-reading').forEach((root, index) => {
   const deviceView = root.querySelector('[data-pn-device]'),
     records = root.querySelector('[data-pn-records]');
@@ -20,6 +21,9 @@ document.querySelectorAll('.pn-reading').forEach((root, index) => {
   ];
   const select = (selected, focus = false, initial = false) => {
     if (!initial && root.dataset.pnView === selected) return;
+    if (!initial) dismissLaterPicker(deviceView);
+    deviceSearches.delete(deviceView);
+    oldestFirst.delete(deviceView);
     forgetRemoval(deviceView);
     if (root.dataset.pnView === 'records' && selected !== 'records') {
       centers.filter((center) => root.contains(center.view)).forEach((center) => center.clear());
@@ -30,7 +34,10 @@ document.querySelectorAll('.pn-reading').forEach((root, index) => {
         .forEach((center) => center.clear());
     root.dataset.pnView = selected;
     deviceView.hidden = ['records', 'account'].includes(selected);
-    if (deviceView.hidden) deviceView.querySelector('[data-pn-device-list]')?.replaceChildren();
+    if (deviceView.hidden) {
+      if (deviceView.closest('.pn-reading-dialog')) disconnectDeviceSearch?.();
+      deviceView.querySelector('[data-pn-device-list]')?.replaceChildren();
+    }
     if (account) account.hidden = selected !== 'account';
     records.hidden = selected !== 'records';
     sync?.refreshPanel();
@@ -76,9 +83,41 @@ document.querySelectorAll('.pn-reading').forEach((root, index) => {
   root.prepend(tabs);
   select('recent', false, true);
 });
-renderDevice();
 const dialog = document.querySelector('.pn-reading-dialog');
 const readingToolbar = dialog?.querySelector('.pn-reading-dialog-toolbar');
+function connectDeviceSearch(input, list) {
+  if (!dialog?.contains(input)) return;
+  const back = () => {
+    input.focus({ preventScroll: true });
+    input.scrollIntoView({ block: 'start', behavior: 'instant' });
+  };
+  list.addEventListener('keydown', (event) => {
+    if (event.key !== 'Home' || event.ctrlKey || event.altKey || event.shiftKey || event.metaKey)
+      return;
+    event.preventDefault();
+    back();
+  });
+  const close = readingToolbar?.querySelector('[data-pn-close-reading]');
+  if (!close || !t.findDevice || typeof IntersectionObserver !== 'function') return;
+  const jump = button(t.findDevice, back);
+  jump.hidden = true;
+  jump.className = 'pn-reading-find';
+  close.before(jump);
+  const observer = new IntersectionObserver(
+    ([entry]) => {
+      jump.hidden = entry.isIntersecting || entry.boundingClientRect.top > entry.rootBounds?.top;
+    },
+    // Do not force layout between removing the loading state and appending the list.
+    { root: dialog, rootMargin: `-${dialog.style.scrollPaddingBlockStart || '80px'} 0px 0px` },
+  );
+  observer.observe(input);
+  disconnectDeviceSearch = () => {
+    observer.disconnect();
+    jump.remove();
+    disconnectDeviceSearch = undefined;
+  };
+}
+renderDevice();
 const updateReadingScrollPadding = () => {
   if (readingToolbar) {
     dialog.style.scrollPaddingBlockStart = `${readingToolbar.getBoundingClientRect().height + 12}px`;
@@ -94,6 +133,7 @@ dialog?.addEventListener('focusin', () => {
     if (
       !dialog.open ||
       focused === dialog ||
+      focused.closest('.pn-reading-batch') ||
       !dialog.contains(focused) ||
       readingToolbar?.contains(focused)
     )
@@ -112,6 +152,8 @@ document.querySelectorAll('[data-pn-open-reading]').forEach((opener) => {
   if (dialog) opener.hidden = false;
   opener.addEventListener('click', () => {
     dialogOpener = opener;
+    // WebKit may leave focus in the shortcode when its header button is tapped.
+    opener.focus({ preventScroll: true });
     dialog?.showModal();
     sync?.refreshPanel();
     updateReadingScrollPadding();
@@ -141,12 +183,19 @@ dialog?.addEventListener('click', (event) => {
 });
 dialog?.addEventListener('close', () => {
   if (dialog.open) return;
+  dismissLaterPicker(dialog);
+  const view = dialog.querySelector('[data-pn-device]');
+  deviceSearches.delete(view);
+  oldestFirst.delete(view);
+  disconnectDeviceSearch?.();
   if (removal && dialog.contains(removal.view)) forgetRemoval();
   dialog.querySelector('[data-pn-device-list]')?.replaceChildren();
   sync?.refreshPanel();
   accountCenters.forEach((center) => center.clear());
   centers.forEach((center) => center.clear());
-  if (!dialogOpener) return;
+  // The queued close event can arrive after the reader resumed using the shortcode.
+  const focused = document.activeElement;
+  if (!dialogOpener || (!dialog.contains(focused) && focused?.closest('.pn-reading'))) return;
   const candidates = [
     dialogOpener,
     dialogOpener?.closest('details')?.querySelector('summary'),
@@ -172,6 +221,10 @@ dialog?.addEventListener('close', () => {
   target?.focus({ preventScroll: true });
 });
 const clear = () => {
+  dismissLaterPicker();
+  deviceSearches.clear();
+  oldestFirst.clear();
+  disconnectDeviceSearch?.();
   forgetRemoval();
   accountCenters.forEach((center) => center.clear());
   centers.forEach((center) => center.clear());
