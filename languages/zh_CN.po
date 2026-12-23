@@ -1212,3 +1212,66 @@ msgstr "本机记录已变化，本次操作未生效。"
 
 msgid "Could not check the article. Try undoing again."
 msgstr "暂时无法核对文章，请重试。"
+
+msgid "Record type"
+msgstr "记录类型"
+
+msgid "Not in Read later"
+msgstr "未加稍后读"
+
+msgid "Saved chapter"
+msgstr "有章节定位"
+
+msgid "From the beginning"
+msgstr "从头打开"
+
+msgid "Reset filters"
+msgstr "重置筛选"
+
+msgid "Total %s"
+msgstr "共 %s 条"
+
+msgid "No records match these filters."
+msgstr "没有符合当前筛选条件的记录。"
+
+msgid "Find"
+msgstr "查找"
+
+msgid "Organize Read later"
+msgstr "整理稍后读"
+
+msgid "Remove record"
+msgstr "删除记录"
+
+msgid "Keep reading positions"
+msgstr "移出后保留阅读位置"
+
+msgid "Remove selected articles from Read later on this device. Recent reading, saved positions and account records stay unchanged."
+msgstr "仅从本机「稍后读」移出所选文章。最近阅读、续读位置和账号记录不变。"
+
+msgid "Select all shown (%s)"
+msgstr "全选当前 %s 条"
+
+msgid "Remove (%s)"
+msgstr "移出 %s 条"
+
+msgid "Removed from Read later on this device (%s)."
+msgstr "已从本机稍后读移出 %s 条。"
+
+msgid "Restored to Read later on this device."
+msgstr "已恢复到本机稍后读。"
+
+msgid "The list changed. No changes made. Refresh and review the list."
+msgstr "列表有变化，本次未修改。请重新加载后核对。"
+
+msgid "Sort by reading time"
+msgstr "按阅读时间排序"
+
+msgid "Newest first"
+msgstr "最新优先"
+
+msgid "Oldest first"
+msgstr "最早优先"
+
+msgid "Date unknown"
+msgstr "日期未知"

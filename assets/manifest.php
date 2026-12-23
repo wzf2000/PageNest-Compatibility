@@ -1,7 +1,7 @@
 <?php
 return [
-    'reading_js' => 'reading-center-d90cd8c76386.js',
-    'reading_local_js' => 'reading-center-76abcf81baaf.js',
+    'reading_js' => 'reading-center-63176de13c8f.js',
+    'reading_local_js' => 'reading-center-7744744e6fcd.js',
     'admin_design_css' => 'admin-design-8288cfeb5f3e.css',
     'admin_design_js' => 'admin-design-5c4a1f66b46d.js',
     'performance_admin_css' => 'performance-admin-0e369a5354bc.css',
@@ -11,7 +11,7 @@ return [
     'discovery_admin_js' => 'discovery-admin-83b901380405.js',
     'notifications_js' => 'notifications-c6fd41090e02.js',
     'notifications_css' => 'notifications-6911d7d6f63b.css',
-    'reading_css' => 'reading-center-917b57642ac6.css',
+    'reading_css' => 'reading-center-04bacc030c12.css',
     'guide_admin_js' => 'guide-admin-7a92860986a9.js',
     'guide_css' => 'guide-a5bbef5d13c8.css',
     'comments_js' => 'paragraph-comments-c3bf853046d9.js',
@@ -23,7 +23,7 @@ return [
     'social_ui_css' => 'social-ui-1f1a6144e461.css',
     'tool_scenes_css' => 'tool-scenes-84323511b310.css',
     'content_css' => 'content-6456a45dc817.css',
-    'content_js' => 'content-962ac72d1848.js',
+    'content_js' => 'content-10b895207524.js',
     'content_spacing_js' => 'content-spacing-b8aac2d39119.js',
     'media_js' => 'media-compatibility-45fc2cce05e8.js',
     'media_css' => 'media-compatibility-9d5a9f92b2f9.css',

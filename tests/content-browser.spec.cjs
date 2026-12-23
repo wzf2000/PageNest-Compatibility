@@ -2,7 +2,7 @@ const { test, expect } = require('@playwright/test');
 for (const width of [390, 1440]) {
   test.describe('synthetic content at ' + width, () => {
     test.use({ viewport: { width, height: 900 } });
-    test('resource search, grouping, category and anchors', async ({ page }) => {
+    test('resource search, grouping, category and anchors', async ({ page }, testInfo) => {
       await page.goto('/resources.html');
       const initial = width < 768 ? 'Mobile' : 'Desktop';
       const other = width < 768 ? 'Desktop' : 'Mobile';
@@ -76,7 +76,7 @@ for (const width of [390, 1440]) {
         'aria-expanded',
         'true',
       );
-      await page.screenshot({ path: '../evidence/fixture-directory-' + width + '.png' });
+      await page.screenshot({ path: testInfo.outputPath('fixture-directory-' + width + '.png') });
       await page.getByRole('searchbox').fill('no matching input');
       await expect(page.locator('.pagenest-resource-empty')).toBeVisible();
       await page.getByRole('searchbox').press('Escape');
@@ -292,6 +292,79 @@ for (const width of [390, 1440]) {
       await expect(query).toBeFocused();
       await expect(query).toHaveValue('');
     });
+    test('only eligible tools appear when the directory grows from 20 to 23', async ({
+      page,
+      baseURL,
+    }) => {
+      await page.route(/\/resources-(20|23)\.html$/, async (route) => {
+        const response = await route.fetch();
+        const body = (await response.text()).replaceAll('https://fixture.example', baseURL);
+        await route.fulfill({ response, body });
+      });
+      for (const size of [20, 23]) {
+        await page.goto('/resources-' + size + '.html');
+        const root = page.locator('[data-pagenest-content="resources"]');
+        await root.getByRole('button', { name: 'Search and filter' }).click();
+        await root.getByRole('button', { name: 'Pinned tools' }).click();
+        const picker = root.getByRole('dialog');
+        await expect(picker.getByRole('checkbox')).toHaveCount(size);
+        await picker.getByRole('searchbox').fill('Game ');
+        for (const name of ['Game 1', 'Game 2', 'Game 3']) {
+          const choice = picker.getByRole('checkbox', { name, exact: true });
+          if (size === 20) await expect(choice).toHaveCount(0);
+          else await choice.check();
+        }
+        if (size === 23) {
+          await picker.getByRole('searchbox').fill('');
+          await picker.getByRole('checkbox', { name: 'Hall', exact: true }).check();
+          await expect(picker.getByRole('checkbox', { checked: true })).toHaveCount(4);
+          await expect(picker.getByRole('checkbox', { name: 'Desk editor' })).toBeDisabled();
+        }
+      }
+    });
+    test('directory aliases and descriptions use only approved, visible tools', async ({
+      page,
+      baseURL,
+    }) => {
+      await page.route('**/resources-many.html', async (route) => {
+        const response = await route.fetch();
+        const body = (await response.text())
+          .replaceAll('https://fixture.example', baseURL)
+          .replace('Desk editor</a>', 'Markdown 工作台</a> — 预览')
+          .replace('Phone game</a>', '你画我猜</a> — 轮流画画')
+          .replace('Shared list</a>', '表格工作台</a> — CSV<span hidden>ignored</span>')
+          .replace('Phone timer</a>', '图片轻工坊</a>')
+          .replace('data-resource-slug="extra-3"', 'hidden data-resource-slug="extra-3"')
+          .replace('External</a>', '文本对照</a>');
+        await route.fulfill({ response, body });
+      });
+      await page.goto('/resources-many.html');
+      const root = page.locator('[data-pagenest-content="resources"]');
+      await root.getByRole('button', { name: 'Search and filter' }).click();
+      await root.locator('button[data-scene=""]').click();
+      const search = root.locator('.pagenest-resource-controls input');
+      const dialog = root.getByRole('dialog');
+      const queries = [
+        ['ＭＤ 预览', ['Markdown 工作台']],
+        ['画猜', ['你画我猜']],
+        ['csv', ['表格工作台']],
+        ['md5', []],
+        ['压图', []],
+        ['图片轻工坊', []],
+        ['ignored', []],
+        ['extra-0', []],
+        ['diff', []],
+      ];
+      for (const [word, expected] of queries) {
+        await search.fill(word);
+        await expect(root.locator('.pagenest-resource-card-title:visible')).toHaveText(expected);
+      }
+      await root.getByRole('button', { name: 'Pinned tools' }).click();
+      for (const [word, expected] of queries) {
+        await dialog.getByRole('searchbox').fill(word);
+        await expect(dialog.locator('label:visible')).toHaveText(expected);
+      }
+    });
     test('device order moves section ranges, preserves source card order and filter identity', async ({
       page,
     }) => {
@@ -376,24 +449,27 @@ for (const width of [390, 1440]) {
         await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1),
       ).toBe(true);
     });
-    test('no JavaScript keeps complete native guide and public resources', async ({ browser }) => {
+    test('no JavaScript keeps complete native guide and public resources', async ({
+      browser,
+      baseURL,
+    }) => {
       const context = await browser.newContext({
         javaScriptEnabled: false,
         viewport: { width, height: 900 },
       });
       const page = await context.newPage();
-      await page.goto('http://127.0.0.1:18783/resources.html');
+      await page.goto(baseURL + '/resources.html');
       await expect(page.locator('li')).toHaveCount(4);
       await expect(page.locator('#facility-introduction')).toBeVisible();
       await expect(page.getByRole('link', { name: 'Result', exact: true })).toBeVisible();
       await expect(page.getByRole('link', { name: 'Private', exact: true })).toHaveCount(0);
-      await page.goto('http://127.0.0.1:18783/guide.html#arrival');
+      await page.goto(baseURL + '/guide.html#arrival');
       await expect(page.getByText('Hall stop', { exact: true })).toBeVisible();
       await expect(page.getByText('Venue detail', { exact: true })).toBeVisible();
       await expect(page.getByText('Exit detail', { exact: true })).toBeVisible();
       await expect(page.getByText('Native introduction.')).toBeVisible();
       await expect(page.locator('details')).toHaveCount(0);
-      await page.goto('http://127.0.0.1:18783/reading.html');
+      await page.goto(baseURL + '/reading.html');
       await expect(page.getByRole('link', { name: 'Observations' })).toHaveAttribute(
         'href',
         '#observations',

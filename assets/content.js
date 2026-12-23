@@ -205,32 +205,31 @@
     if (/^zh-(Hant|TW|HK|MO)\b/i.test(lang)) return tw;
     return /^zh\b/i.test(lang) ? chinese : english;
   }
-  function searchWords(value) {
-    return value.trim().normalize('NFKC').toLocaleLowerCase().split(/\s+/).filter(Boolean);
+  function searchKey(value) {
+    return value.trim().normalize('NFKC').toLocaleLowerCase();
   }
+  function searchWords(value) {
+    return searchKey(value).split(/\s+/).filter(Boolean);
+  }
+  // Whole query words only. These hints apply to an exact, approved tool title.
+  const toolAliases = new Map([
+    ['你画我猜', ['画猜', '畫猜']],
+    ['图片轻工坊', ['压图', '压缩图片', '图片压缩', '壓圖', '圖片壓縮']],
+    ['markdown 工作台', ['md']],
+    ['二维码生成', ['qr', 'qrcode']],
+    ['文本对照', ['diff', '文本对比']],
+    ['表格合并', ['合表', '拼表']],
+    ['表格清洗', ['表格去重']],
+  ]);
   // A pin is only an index into this render's public registry. Never rebuild a URL from storage.
-  function toolPins(root, bar, featured, cards) {
-    if (!window.HTMLDialogElement?.prototype.showModal) return;
-    const tools = new Map();
+  function toolPins(root, bar, featured, tools, matchesTool) {
+    if (!tools.size || !window.HTMLDialogElement?.prototype.showModal) return;
     let scope;
-    for (const [slug, card] of cards) {
+    for (const { card } of tools.values()) {
       const id = card.dataset.resourcePinScope;
-      if (!id || !/^[1-9]\d*$/.test(id) || !/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(slug)) continue;
-      const link = card.querySelector('a.pagenest-resource-card-title[href]');
-      if (
-        !link ||
-        link.origin !== location.origin ||
-        link.username ||
-        link.password ||
-        link.hidden ||
-        !link.textContent.trim()
-      )
-        continue;
       if (scope && scope !== id) return;
       scope = id;
-      tools.set(slug, { card, link });
     }
-    if (!tools.size) return;
     const key = 'pagenest-tool-pins-v1-' + scope;
     const limit = 4;
     function load() {
@@ -279,15 +278,12 @@
       shown = signature;
       shortcuts.replaceChildren(
         ...next.map((slug) => {
-          const { card, link } = tools.get(slug);
+          const { card, link, title } = tools.get(slug);
           const pin = make('a');
           pin.href = link.href;
           if (link.target) pin.target = link.target;
           if (link.rel) pin.rel = link.rel;
-          pin.append(
-            icon(card.dataset.resourceIcon || 'tool'),
-            make('span', '', link.textContent.trim()),
-          );
+          pin.append(icon(card.dataset.resourceIcon || 'tool'), make('span', '', title));
           return pin;
         }),
       );
@@ -332,7 +328,7 @@
       query.type = 'search';
       query.autocomplete = 'off';
       query.placeholder = text(
-        'Search all ' + tools.size + ' tools by name',
+        'Search all ' + tools.size + ' tools',
         '搜索全部 ' + tools.size + ' 个站内工具',
         '搜尋全部 ' + tools.size + ' 個站內工具',
       );
@@ -374,7 +370,7 @@
       }
       for (const slug of tools.keys()) ordered.add(slug);
       for (const slug of ordered) {
-        const { link } = tools.get(slug);
+        const { title } = tools.get(slug);
         const row = make('label');
         const input = make('input');
         input.type = 'checkbox';
@@ -387,7 +383,7 @@
           if (row.hidden) query.focus();
         });
         inputs.set(slug, input);
-        row.append(input, make('span', '', link.textContent.trim()));
+        row.append(input, make('span', '', title));
         list.append(row);
       }
       let firstChoice;
@@ -396,18 +392,17 @@
         let matches = 0;
         firstChoice = null;
         for (const [slug, input] of inputs) {
-          const title = tools.get(slug).link.textContent.normalize('NFKC').toLocaleLowerCase();
-          const match = words.every((word) => title.includes(word));
+          const match = matchesTool(tools.get(slug).card, words);
           if (match) matches++;
           if (match && !input.disabled && !firstChoice) firstChoice = input;
           input.parentElement.toggleAttribute('hidden', !match && !input.checked);
         }
-        showAll.hidden = !words.length;
-        feedback.hidden = !words.length;
+        showAll.toggleAttribute('hidden', !words.length);
+        feedback.toggleAttribute('hidden', !words.length);
         const result = matches
           ? text('Matches · ' + matches, '匹配 ' + matches + ' 项', '符合 ' + matches + ' 項')
           : text('No matching tools', '没有匹配的工具', '沒有符合的工具');
-        feedback.textContent =
+        const message =
           draft.size === limit && matches && !firstChoice
             ? text(
                 'Unpin a tool to add another',
@@ -416,6 +411,7 @@
               )
             : result +
               (draft.size ? text(' · Pins stay visible', ' · 保留已选项', ' · 保留已選項') : '');
+        if (feedback.textContent !== message) feedback.textContent = message;
       }
       function clearQuery() {
         query.value = '';
@@ -482,13 +478,25 @@
     return update;
   }
   function resources(root, options) {
+    const hidden = '[hidden], [aria-hidden="true"]';
+    const omit = hidden + ', [data-pagenest-related], script, style, template';
     const items = sections(root, options)
-      .filter((item) => item.list)
+      .filter((item) => item.list && !item.list.closest(hidden))
       .sort((a, b) =>
         a.heading.compareDocumentPosition(b.heading) & Node.DOCUMENT_POSITION_FOLLOWING ? -1 : 1,
       );
     if (!items.length) return;
     const searchText = new WeakMap();
+    const tools = new Map();
+    function matchesTool(card, words, includeCategory = false) {
+      const { text, aliases, category } = searchText.get(card);
+      return words.every(
+        (word) =>
+          text.includes(word) ||
+          aliases?.includes(word) ||
+          (includeCategory && category.includes(word)),
+      );
+    }
     const cardsBySlug = new Map();
     const grouped = new Set();
     const relatedLinks = new Set();
@@ -504,15 +512,17 @@
       item.list.classList.add('pagenest-resource-grid');
       item.heading.dataset.category = item.index;
       item.list.dataset.category = item.index;
-      item.cards = [...item.list.children].filter((el) => el.tagName === 'LI');
+      // Exclude author-hidden entries before filters start toggling visibility.
+      item.cards = [...item.list.children].filter(
+        (el) =>
+          el.tagName === 'LI' && !el.matches(hidden) && !el.querySelector('a')?.closest(hidden),
+      );
+      const category = searchKey(item.config.label || item.heading.textContent);
       for (const card of item.cards) {
         const original = card.cloneNode(true);
-        original.querySelectorAll('[data-pagenest-related]').forEach((related) => related.remove());
-        const category = item.config.label || item.heading.textContent;
-        searchText.set(
-          card,
-          (original.textContent + ' ' + category).normalize('NFKC').toLocaleLowerCase(),
-        );
+        original.querySelectorAll(omit).forEach((node) => node.remove());
+        const entry = { text: searchKey(original.textContent), category };
+        searchText.set(card, entry);
         card.classList.add('pagenest-resource-card');
         const content = make('div', 'pagenest-resource-card-content');
         while (card.firstChild) content.append(card.firstChild);
@@ -520,6 +530,23 @@
         const link = content.querySelector('a');
         if (link) {
           link.classList.add('pagenest-resource-card-title');
+          // Use the server's pin eligibility for aliases too. Never search URLs or slugs.
+          const { resourcePinScope: scope, resourceSlug: slug } = card.dataset;
+          const title = original.querySelector('a')?.textContent.trim();
+          if (
+            scope &&
+            /^[1-9]\d*$/.test(scope) &&
+            slug &&
+            /^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(slug) &&
+            title &&
+            link.hasAttribute('href') &&
+            link.origin === location.origin &&
+            !link.username &&
+            !link.password
+          ) {
+            tools.set(slug, { card, link, title });
+            entry.aliases = toolAliases.get(searchKey(title));
+          }
           const walker = document.createTreeWalker(content, NodeFilter.SHOW_TEXT);
           let afterTitle = false;
           while (walker.nextNode()) {
@@ -691,7 +718,7 @@
         const related = content.querySelector('[data-pagenest-related]');
         const source = content.cloneNode(true);
         source
-          .querySelectorAll('.pagenest-resource-card-title, [data-pagenest-related]')
+          .querySelectorAll(omit + ', .pagenest-resource-card-title')
           .forEach((node) => node.remove());
         const blurb = make(
           'span',
@@ -870,7 +897,7 @@
     } else root.prepend(ui);
     root.append(directory, ...summaries);
     root.classList.add('pagenest-resource-directory-ready');
-    const updatePins = ranked.length ? toolPins(root, bar, featured, cardsBySlug) : null;
+    const updatePins = ranked.length ? toolPins(root, bar, featured, tools, matchesTool) : null;
     const emptyMessage = empty.firstChild;
     const noMatches = empty.textContent;
     const recover = make('button', 'pagenest-resource-recover');
@@ -895,7 +922,7 @@
       let onDevice = 0;
       for (const item of items) {
         for (const card of item.cards) {
-          if (!words.every((word) => searchText.get(card).includes(word))) continue;
+          if (!matchesTool(card, words, true)) continue;
           elsewhere++;
           if (!scene || [scene, 'both'].includes(card.dataset.resourceScene)) onDevice++;
         }
@@ -958,7 +985,7 @@
           const match =
             (!select.value || select.value === String(item.index)) &&
             (!scene || [scene, 'both'].includes(card.dataset.resourceScene)) &&
-            words.every((word) => searchText.get(card).includes(word));
+            matchesTool(card, words, true);
           const show = match && (!grouped.has(card) || expanded || automatic);
           card.toggleAttribute('hidden', !show);
           if (match) total++;

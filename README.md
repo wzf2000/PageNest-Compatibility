@@ -10,9 +10,9 @@
 
 <p align="center"><a href="#开始使用">开始使用</a> · <a href="#english-quick-start">English</a> · <a href="docs/SHOWCASE.md">实际效果</a> · <a href="docs/index.md">文档</a> · <a href="docs/USAGE.md">安装指南</a> · <a href="CHANGELOG.md">更新记录</a></p>
 
-> 当前源码版本为 **1.12.10**。本版更新见 [更新记录](CHANGELOG.md#11210)。安装包与发行状态以仓库 **Releases** 为准。
+> 当前源码版本为 **1.12.11**。本版更新见 [更新记录](CHANGELOG.md#11211)。安装包与发行状态以仓库 **Releases** 为准。
 
-[常用工具](docs/USAGE.md#查找和打开工具) 可跨设备分组选择，保存的快捷入口跟随当前浏览器。在 [我的阅读](docs/USAGE.md#我的阅读与独立内容导览) 中误删一条本机记录后，可以在原处撤销。[站内通知](docs/USAGE.md#站内回复通知) 会在标记已读后帮你定位接下来可以阅读的消息。
+[我的阅读](docs/USAGE.md#我的阅读与独立内容导览) 可按上次阅读时间排列本机记录。选择 “最早优先”，从搁置最久的文章读起。用 “整理稍后读” 移出文章后，仍可从最近阅读回到原章节。[常用工具](docs/USAGE.md#查找和打开工具) 可按名称、说明或支持的简称查找。保存的快捷入口跟随当前浏览器。
 
 系列目录可在阅读设置中明确关联，章节返回、主题侧栏与 SEO 共用公开目录路径。旧文档可由服务器显式绑定系列，保留原内容与章节顺序。配置细节见 [扩展接口](docs/EXTENDING.md#系列目录关系)。
 
@@ -63,6 +63,13 @@ _下图来自 1.6.0 发布前的合成 WordPress／PageNest 截图，画廊使�
 ## English quick start
 
 PageNest Companion requires WordPress 6.0 or later and PHP 8.0 or later. In **Releases**, download the attached `pagenest-compatibility-<version>.zip`. Go to **Plugins → Add New Plugin → Upload Plugin** in WordPress and activate the plugin. Keep the `pagenest-compatibility` directory when upgrading.
+
+**What changed in 1.12.11**
+
+- **[My reading](docs/USAGE.md#我的阅读与独立内容导览).** Choose **Oldest first** to revisit articles by their last reading time. Filter by title or record type, then use **Organize Read later** to remove selected flags on this device. Recent reading, saved positions and account records stay intact. You can undo the latest change while the panel stays open.
+- **[Tool directory](docs/USAGE.md#查找和打开工具).** Search visible descriptions and supported short names in the directory and the pin picker. Pins still require a public, eligible local link.
+
+[Release notes](CHANGELOG.md#11211) · [Installation guide](docs/USAGE.md#安装与启用)
 
 **What changed in 1.12.10**
 
